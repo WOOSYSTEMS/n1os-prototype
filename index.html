@@ -1,0 +1,4725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>N1OS - PinePhone Desktop Linux</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        :root {
+            --bg-primary: #0d1117;
+            --bg-secondary: #161b22;
+            --bg-tertiary: #21262d;
+            --bg-elevated: #1c2128;
+            --text-primary: #e6edf3;
+            --text-secondary: #8b949e;
+            --accent: #58a6ff;
+            --accent-green: #3fb950;
+            --accent-purple: #a371f7;
+            --accent-orange: #d29922;
+            --accent-red: #f85149;
+            --accent-cyan: #39c5cf;
+            --border-color: #30363d;
+            --window-header: #22272e;
+        }
+
+        body {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f0f23 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'JetBrains Mono', 'Fira Code', 'SF Pro Display', -apple-system, sans-serif;
+            padding: 20px;
+        }
+
+        /* PinePhone: 160.5 x 76.6 x 9.2mm, 5.95" 1440x720 18:9 */
+        /* Scale: 4.7px/mm -> 360 x 754px body */
+        /* Screen: 316 x 632px, bezels: 22px sides, 61px top/bottom */
+        .phone-frame {
+            width: 360px;
+            height: 754px;
+            background: #000;
+            border-radius: 16px;
+            padding: 61px 22px;
+            box-shadow:
+                0 0 0 2px #333,
+                0 0 0 4px #1a1a1a,
+                0 20px 40px rgba(0, 0, 0, 0.5),
+                inset 0 0 15px rgba(255, 255, 255, 0.03);
+            position: relative;
+        }
+
+        /* Top bezel details */
+        .phone-frame::before {
+            content: '';
+            position: absolute;
+            top: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 8px;
+            height: 8px;
+            background: #1a1a1a;
+            border-radius: 50%;
+            border: 1px solid #222;
+            z-index: 1;
+        }
+
+        /* Earpiece */
+        .phone-frame::after {
+            content: '';
+            position: absolute;
+            top: 38px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 40px;
+            height: 3px;
+            background: #1a1a1a;
+            border-radius: 2px;
+            border: 1px solid #222;
+            z-index: 1;
+        }
+
+        .phone-screen {
+            width: 100%;
+            height: 100%;
+            background: var(--bg-primary);
+            border-radius: 4px;
+            overflow: hidden;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* SVG Icons */
+        .icon {
+            width: 20px;
+            height: 20px;
+            fill: currentColor;
+            flex-shrink: 0;
+        }
+
+        .icon-sm {
+            width: 16px;
+            height: 16px;
+        }
+
+        .icon-lg {
+            width: 24px;
+            height: 24px;
+        }
+
+        /* Top Panel */
+        .top-panel {
+            height: 26px;
+            background: rgba(13, 17, 23, 0.95);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 14px;
+            font-size: 11px;
+            color: var(--text-primary);
+            backdrop-filter: blur(10px);
+            z-index: 1000;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .panel-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .activities-btn {
+            padding: 3px 8px;
+            background: var(--bg-tertiary);
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 10px;
+            font-weight: 500;
+            transition: background 0.2s;
+        }
+
+        .activities-btn:hover {
+            background: var(--accent);
+            color: #000;
+        }
+
+        .workspace-indicator {
+            display: flex;
+            gap: 4px;
+        }
+
+        .workspace-dot {
+            width: 6px;
+            height: 6px;
+            background: var(--border-color);
+            border-radius: 2px;
+            cursor: pointer;
+        }
+
+        .workspace-dot.active {
+            background: var(--accent);
+        }
+
+        .status-indicators {
+            display: flex;
+            gap: 4px;
+            margin-left: 8px;
+        }
+
+        .status-badge {
+            font-size: 8px;
+            padding: 2px 5px;
+            border-radius: 3px;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+        }
+
+        .status-badge.offline {
+            background: var(--accent-red);
+            color: #fff;
+        }
+
+        .status-badge.local-ai {
+            background: var(--accent-green);
+            color: #000;
+        }
+
+        .mode-toggle {
+            padding: 3px 6px;
+            background: var(--bg-tertiary);
+            border-radius: 4px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            transition: all 0.2s;
+        }
+
+        .mode-toggle:hover {
+            background: var(--accent);
+        }
+
+        .mode-toggle:hover .icon {
+            color: #000;
+        }
+
+        .mode-toggle .icon {
+            color: var(--text-secondary);
+        }
+
+        /* Phone Mode Styles */
+        .phone-screen.phone-mode .home-screen {
+            display: none;
+        }
+
+        .phone-screen.phone-mode .window {
+            top: 0 !important;
+            left: 0 !important;
+            width: 100% !important;
+            height: calc(100% - 56px) !important;
+            border-radius: 0;
+        }
+
+        .phone-screen.phone-mode .dock {
+            border-radius: 0;
+            margin: 0;
+            padding: 8px 16px;
+        }
+
+        /* Gesture Hints */
+        .gesture-hints {
+            position: absolute;
+            bottom: 70px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+            z-index: 500;
+        }
+
+        .gesture-hints.show {
+            opacity: 1;
+        }
+
+        .gesture-hint {
+            font-size: 9px;
+            color: var(--text-secondary);
+            background: rgba(0, 0, 0, 0.7);
+            padding: 4px 10px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .gesture-arrow {
+            font-size: 12px;
+        }
+
+        .swipe-indicator {
+            position: absolute;
+            width: 40px;
+            height: 4px;
+            background: var(--text-secondary);
+            border-radius: 2px;
+            bottom: 8px;
+            left: 50%;
+            transform: translateX(-50%);
+            opacity: 0.3;
+        }
+
+        .phone-screen.phone-mode .swipe-indicator {
+            opacity: 0.6;
+        }
+
+        /* Keyboard Active Mode - Compact UI */
+        .phone-screen.keyboard-active .dock {
+            display: none;
+        }
+
+        .phone-screen.keyboard-active .top-panel {
+            height: 20px;
+            padding: 0 10px;
+        }
+
+        .phone-screen.keyboard-active .status-indicators,
+        .phone-screen.keyboard-active .workspace-indicator,
+        .phone-screen.keyboard-active .mode-toggle {
+            display: none;
+        }
+
+        .phone-screen.keyboard-active .window-header {
+            height: 22px;
+            padding: 0 8px;
+        }
+
+        .phone-screen.keyboard-active .window-title span {
+            display: none;
+        }
+
+        .phone-screen.keyboard-active .app-drawer {
+            display: none !important;
+        }
+
+        .phone-screen.keyboard-active .gesture-hints,
+        .phone-screen.keyboard-active .swipe-indicator {
+            display: none;
+        }
+
+        /* Ensure inputs are visible above keyboard */
+        .phone-screen.keyboard-active .terminal-input-line,
+        .phone-screen.keyboard-active .chat-input-area,
+        .phone-screen.keyboard-active .telegram-input-area,
+        .phone-screen.keyboard-active .wechat-input-area {
+            position: sticky;
+            bottom: 0;
+            background: var(--bg-secondary);
+            z-index: 10;
+        }
+
+        /* Keyboard hint indicator */
+        .keyboard-indicator {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.8);
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-size: 10px;
+            color: var(--text-secondary);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s;
+            z-index: 3000;
+        }
+
+        .keyboard-indicator.show {
+            opacity: 1;
+        }
+
+        .panel-center {
+            font-weight: 500;
+            cursor: pointer;
+            font-size: 11px;
+        }
+
+        .panel-right {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .system-tray {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .tray-item {
+            cursor: pointer;
+            opacity: 0.8;
+            transition: opacity 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2px;
+        }
+
+        .tray-item:hover {
+            opacity: 1;
+        }
+
+        .tray-item .icon {
+            width: 14px;
+            height: 14px;
+        }
+
+        /* Quick Settings Dropdown */
+        .quick-settings {
+            position: absolute;
+            top: 26px;
+            right: 4px;
+            width: 240px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 14px;
+            z-index: 2000;
+            display: none;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+        }
+
+        .quick-settings.show {
+            display: block;
+        }
+
+        .qs-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 14px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .qs-header h3 {
+            font-size: 12px;
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        .qs-toggles {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+
+        .qs-toggle {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            padding: 12px 6px;
+            background: var(--bg-tertiary);
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: 1px solid transparent;
+        }
+
+        .qs-toggle:hover {
+            background: var(--bg-elevated);
+        }
+
+        .qs-toggle.active {
+            border-color: var(--accent);
+            background: rgba(88, 166, 255, 0.1);
+        }
+
+        .qs-toggle .icon {
+            width: 18px;
+            height: 18px;
+            color: var(--text-secondary);
+        }
+
+        .qs-toggle.active .icon {
+            color: var(--accent);
+        }
+
+        .qs-slider {
+            margin-bottom: 12px;
+        }
+
+        .qs-slider label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 10px;
+            color: var(--text-secondary);
+            margin-bottom: 6px;
+        }
+
+        .qs-slider label .icon {
+            width: 14px;
+            height: 14px;
+        }
+
+        .qs-slider input[type="range"] {
+            width: 100%;
+            height: 4px;
+            background: var(--bg-tertiary);
+            border-radius: 2px;
+            appearance: none;
+            cursor: pointer;
+        }
+
+        .qs-slider input[type="range"]::-webkit-slider-thumb {
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            background: var(--accent);
+            border-radius: 50%;
+        }
+
+        .qs-info {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-top: 10px;
+            border-top: 1px solid var(--border-color);
+            font-size: 10px;
+            color: var(--text-secondary);
+        }
+
+        .qs-info .battery-info {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .qs-info .icon {
+            width: 14px;
+            height: 14px;
+        }
+
+        /* Notifications Panel */
+        .notifications-panel {
+            position: absolute;
+            top: 26px;
+            right: 4px;
+            width: 250px;
+            max-height: 340px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 12px;
+            z-index: 2000;
+            display: none;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+            overflow-y: auto;
+        }
+
+        .notifications-panel.show {
+            display: block;
+        }
+
+        .notif-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .notif-header h3 {
+            font-size: 11px;
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        .notif-clear {
+            font-size: 10px;
+            color: var(--accent);
+            cursor: pointer;
+        }
+
+        .notif-item {
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .notif-item:hover {
+            background: var(--bg-elevated);
+        }
+
+        .notif-item .notif-app {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 4px;
+        }
+
+        .notif-item .notif-app .icon {
+            width: 12px;
+            height: 12px;
+            color: var(--accent);
+        }
+
+        .notif-item .notif-app span {
+            font-size: 9px;
+            color: var(--accent);
+            text-transform: uppercase;
+            font-weight: 500;
+        }
+
+        .notif-item .title {
+            font-size: 11px;
+            color: var(--text-primary);
+            margin-bottom: 2px;
+        }
+
+        .notif-item .body {
+            font-size: 10px;
+            color: var(--text-secondary);
+        }
+
+        .notif-item .time {
+            font-size: 9px;
+            color: var(--text-secondary);
+            margin-top: 6px;
+            opacity: 0.7;
+        }
+
+        /* Desktop Area */
+        .desktop {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            background: var(--bg-primary);
+        }
+
+        /* Home Screen */
+        .home-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            padding: 10px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* Clock Widget */
+        .widget-clock {
+            text-align: center;
+            padding: 20px 12px 16px;
+        }
+
+        .clock-time {
+            font-size: 42px;
+            font-weight: 200;
+            color: var(--text-primary);
+            letter-spacing: -2px;
+            line-height: 1;
+        }
+
+        .clock-date {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-top: 4px;
+        }
+
+        .clock-greeting {
+            font-size: 13px;
+            color: var(--accent);
+            margin-top: 8px;
+            font-weight: 500;
+        }
+
+        /* Widget Card Base */
+        .widget {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .widget:hover {
+            border-color: var(--accent);
+            background: var(--bg-elevated);
+        }
+
+        .widget-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .widget-header h4 {
+            font-size: 10px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-weight: 600;
+        }
+
+        .widget-header .icon {
+            width: 14px;
+            height: 14px;
+            color: var(--text-secondary);
+        }
+
+        /* AI Status Widget */
+        .widget-ai {
+            background: linear-gradient(135deg, rgba(63, 185, 80, 0.1), rgba(88, 166, 255, 0.05));
+            border-color: rgba(63, 185, 80, 0.3);
+        }
+
+        .ai-widget-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .ai-widget-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--accent-green);
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+            flex-shrink: 0;
+        }
+
+        .ai-widget-info {
+            flex: 1;
+        }
+
+        .ai-widget-info .model-name {
+            font-size: 12px;
+            color: var(--text-primary);
+            font-weight: 500;
+        }
+
+        .ai-widget-info .model-detail {
+            font-size: 9px;
+            color: var(--text-secondary);
+        }
+
+        .ai-widget-btn {
+            padding: 4px 10px;
+            background: var(--accent-green);
+            border-radius: 6px;
+            font-size: 9px;
+            color: #000;
+            font-weight: 600;
+        }
+
+        /* System Stats Widget */
+        .widget-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 8px;
+        }
+
+        .stat-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .stat-ring {
+            width: 40px;
+            height: 40px;
+            position: relative;
+        }
+
+        .stat-ring svg {
+            width: 40px;
+            height: 40px;
+            transform: rotate(-90deg);
+        }
+
+        .stat-ring circle {
+            fill: none;
+            stroke-width: 3;
+        }
+
+        .stat-ring .bg {
+            stroke: var(--bg-tertiary);
+        }
+
+        .stat-ring .fill {
+            stroke-linecap: round;
+            transition: stroke-dashoffset 0.5s;
+        }
+
+        .stat-ring .val {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 9px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .stat-label {
+            font-size: 8px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+        }
+
+        /* Quick Launch Row */
+        .quick-launch {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+        }
+
+        .quick-launch-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            padding: 12px 4px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .quick-launch-item:hover {
+            border-color: var(--accent);
+            transform: translateY(-2px);
+        }
+
+        .quick-launch-item .icon {
+            width: 24px;
+            height: 24px;
+        }
+
+        .quick-launch-item span {
+            font-size: 8px;
+            color: var(--text-secondary);
+        }
+
+        .ql-terminal .icon { color: var(--accent-green); }
+        .ql-code .icon { color: var(--accent); }
+        .ql-files .icon { color: var(--accent-orange); }
+        .ql-browser .icon { color: var(--accent-purple); }
+
+        /* Music Mini Widget */
+        .widget-music-mini {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .music-mini-art {
+            width: 40px;
+            height: 40px;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .music-mini-art .icon {
+            width: 20px;
+            height: 20px;
+            color: var(--accent-purple);
+        }
+
+        .music-mini-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .music-mini-info .track {
+            font-size: 11px;
+            color: var(--text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .music-mini-info .artist {
+            font-size: 9px;
+            color: var(--text-secondary);
+        }
+
+        .music-mini-controls {
+            display: flex;
+            gap: 6px;
+        }
+
+        .music-mini-btn {
+            width: 28px;
+            height: 28px;
+            border: none;
+            background: var(--bg-tertiary);
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-primary);
+        }
+
+        .music-mini-btn:hover {
+            background: var(--bg-elevated);
+        }
+
+        .music-mini-btn .icon {
+            width: 14px;
+            height: 14px;
+        }
+
+        /* Recent Widget */
+        .recent-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 0;
+        }
+
+        .recent-item + .recent-item {
+            border-top: 1px solid var(--border-color);
+        }
+
+        .recent-item .icon {
+            width: 16px;
+            height: 16px;
+            color: var(--accent);
+            flex-shrink: 0;
+        }
+
+        .recent-item .recent-name {
+            flex: 1;
+            font-size: 10px;
+            color: var(--text-primary);
+        }
+
+        .recent-item .recent-time {
+            font-size: 8px;
+            color: var(--text-secondary);
+        }
+
+        /* Windows */
+        .window {
+            position: absolute;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+            display: none;
+            flex-direction: column;
+        }
+
+        .window.open {
+            display: flex;
+        }
+
+        .window.maximized {
+            top: 0 !important;
+            left: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            border-radius: 0;
+        }
+
+        .window.minimized {
+            display: none;
+        }
+
+        .window-header {
+            height: 28px;
+            background: var(--window-header);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 10px;
+            cursor: move;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .window-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 11px;
+            color: var(--text-primary);
+        }
+
+        .window-title .icon {
+            width: 14px;
+            height: 14px;
+            color: var(--accent);
+        }
+
+        .window-controls {
+            display: flex;
+            gap: 6px;
+        }
+
+        .window-btn {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: filter 0.2s;
+        }
+
+        .window-btn:hover {
+            filter: brightness(1.3);
+        }
+
+        .window-btn.close { background: var(--accent-red); }
+        .window-btn.minimize { background: var(--accent-orange); }
+        .window-btn.maximize { background: var(--accent-green); }
+
+        .window-content {
+            flex: 1;
+            overflow: auto;
+        }
+
+        /* Terminal Window */
+        #terminal-window {
+            top: 20px;
+            left: 8px;
+            width: 300px;
+            height: 310px;
+        }
+
+        .terminal-body {
+            background: #0a0a0a;
+            height: 100%;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 10px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .terminal-content {
+            flex: 1;
+            padding: 10px;
+            overflow-y: auto;
+            line-height: 1.6;
+        }
+
+        .terminal-line {
+            margin-bottom: 2px;
+            word-wrap: break-word;
+        }
+
+        .terminal-line.output { color: var(--text-secondary); }
+        .terminal-line.error { color: var(--accent-red); }
+        .terminal-line.success { color: var(--accent-green); }
+
+        .prompt { color: var(--accent-green); }
+        .path { color: var(--accent); }
+
+        .terminal-input-line {
+            display: flex;
+            align-items: center;
+            padding: 8px 10px;
+            background: rgba(0, 0, 0, 0.5);
+            border-top: 1px solid var(--border-color);
+        }
+
+        .terminal-input-line input {
+            flex: 1;
+            background: none;
+            border: none;
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 10px;
+            outline: none;
+            margin-left: 6px;
+        }
+
+        /* AI Chat Window */
+        #ai-window {
+            top: 30px;
+            left: 5px;
+            width: 306px;
+            height: 340px;
+        }
+
+        .ai-body {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-primary);
+        }
+
+        .ai-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            background: var(--bg-tertiary);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .ai-status-dot {
+            width: 6px;
+            height: 6px;
+            background: var(--accent-green);
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .ai-status span {
+            font-size: 9px;
+            color: var(--text-secondary);
+        }
+
+        .chat-messages {
+            flex: 1;
+            padding: 10px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .message {
+            max-width: 88%;
+            padding: 8px 12px;
+            border-radius: 12px;
+            font-size: 11px;
+            line-height: 1.5;
+        }
+
+        .message.user {
+            background: var(--accent);
+            color: #000;
+            align-self: flex-end;
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.ai {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            align-self: flex-start;
+            border-bottom-left-radius: 4px;
+        }
+
+        .typing-indicator {
+            display: flex;
+            gap: 4px;
+            padding: 8px 12px;
+            background: var(--bg-tertiary);
+            border-radius: 12px;
+            width: fit-content;
+        }
+
+        .typing-indicator span {
+            width: 5px;
+            height: 5px;
+            background: var(--text-secondary);
+            border-radius: 50%;
+            animation: typing 1.4s infinite;
+        }
+
+        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes typing {
+            0%, 60%, 100% { transform: translateY(0); }
+            30% { transform: translateY(-4px); }
+        }
+
+        .chat-input-area {
+            padding: 10px;
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            gap: 8px;
+        }
+
+        .chat-input-area input {
+            flex: 1;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 8px 14px;
+            color: var(--text-primary);
+            font-size: 11px;
+            font-family: inherit;
+            outline: none;
+        }
+
+        .chat-input-area button {
+            width: 32px;
+            height: 32px;
+            background: var(--accent-green);
+            border: none;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .chat-input-area button .icon {
+            width: 16px;
+            height: 16px;
+            color: #000;
+        }
+
+        /* File Manager Window */
+        #files-window {
+            top: 25px;
+            left: 5px;
+            width: 306px;
+            height: 320px;
+        }
+
+        .files-body {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .files-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px;
+            background: var(--bg-tertiary);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .files-toolbar button {
+            padding: 4px 6px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            color: var(--text-secondary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .files-toolbar button .icon {
+            width: 12px;
+            height: 12px;
+        }
+
+        .files-path {
+            flex: 1;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            padding: 4px 8px;
+            font-size: 10px;
+            color: var(--text-primary);
+        }
+
+        .files-main {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+
+        .files-sidebar {
+            width: 70px;
+            background: var(--bg-tertiary);
+            border-right: 1px solid var(--border-color);
+            padding: 8px 0;
+        }
+
+        .files-sidebar-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 8px;
+            font-size: 9px;
+            color: var(--text-secondary);
+            cursor: pointer;
+        }
+
+        .files-sidebar-item:hover, .files-sidebar-item.active {
+            background: var(--bg-elevated);
+            color: var(--text-primary);
+        }
+
+        .files-sidebar-item .icon {
+            width: 14px;
+            height: 14px;
+            color: var(--accent);
+        }
+
+        .files-grid {
+            flex: 1;
+            padding: 10px;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            align-content: start;
+            overflow-y: auto;
+        }
+
+        .file-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            padding: 8px 4px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .file-item:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .file-item .icon {
+            width: 24px;
+            height: 24px;
+            color: var(--accent);
+        }
+
+        .file-item .icon.folder {
+            color: var(--accent-orange);
+        }
+
+        .file-item span {
+            font-size: 8px;
+            color: var(--text-secondary);
+            text-align: center;
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        /* VS Code Window */
+        #vscode-window {
+            top: 15px;
+            left: 3px;
+            width: 310px;
+            height: 360px;
+        }
+
+        .vscode-body {
+            height: 100%;
+            display: flex;
+            background: #1e1e1e;
+            font-size: 10px;
+        }
+
+        .vscode-sidebar {
+            width: 36px;
+            background: #252526;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 10px;
+            gap: 16px;
+        }
+
+        .vscode-sidebar-icon {
+            opacity: 0.5;
+            cursor: pointer;
+            color: var(--text-secondary);
+            padding: 4px;
+        }
+
+        .vscode-sidebar-icon:hover, .vscode-sidebar-icon.active {
+            opacity: 1;
+            color: var(--text-primary);
+        }
+
+        .vscode-sidebar-icon .icon {
+            width: 18px;
+            height: 18px;
+        }
+
+        .vscode-explorer {
+            width: 110px;
+            background: #252526;
+            border-right: 1px solid #1e1e1e;
+        }
+
+        .vscode-explorer-header {
+            padding: 8px;
+            color: #858585;
+            font-size: 9px;
+            text-transform: uppercase;
+            font-weight: 600;
+        }
+
+        .vscode-file-tree {
+            padding: 0 6px;
+        }
+
+        .vscode-tree-item {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 3px 4px;
+            color: #cccccc;
+            cursor: pointer;
+            font-size: 10px;
+            border-radius: 3px;
+        }
+
+        .vscode-tree-item:hover {
+            background: #2a2d2e;
+        }
+
+        .vscode-tree-item.active {
+            background: #37373d;
+        }
+
+        .vscode-tree-item .icon {
+            width: 14px;
+            height: 14px;
+        }
+
+        .vscode-tree-item .icon.folder {
+            color: var(--accent-orange);
+        }
+
+        .vscode-tree-item .icon.file {
+            color: var(--accent);
+        }
+
+        .vscode-editor {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .vscode-tabs {
+            display: flex;
+            background: #252526;
+            border-bottom: 1px solid #1e1e1e;
+        }
+
+        .vscode-tab {
+            padding: 6px 12px;
+            font-size: 10px;
+            color: #858585;
+            border-right: 1px solid #1e1e1e;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .vscode-tab .icon {
+            width: 12px;
+            height: 12px;
+            color: var(--accent);
+        }
+
+        .vscode-tab.active {
+            background: #1e1e1e;
+            color: #fff;
+        }
+
+        .vscode-code {
+            flex: 1;
+            padding: 10px;
+            font-size: 10px;
+            line-height: 1.6;
+            color: #d4d4d4;
+            overflow: auto;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+        }
+
+        .vscode-code .keyword { color: #569cd6; }
+        .vscode-code .string { color: #ce9178; }
+        .vscode-code .function { color: #dcdcaa; }
+        .vscode-code .comment { color: #6a9955; }
+        .vscode-code .number { color: #b5cea8; }
+
+        /* System Monitor Window */
+        #monitor-window {
+            top: 30px;
+            left: 5px;
+            width: 306px;
+            height: 310px;
+        }
+
+        .monitor-body {
+            height: 100%;
+            padding: 12px;
+            background: var(--bg-primary);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            overflow-y: auto;
+        }
+
+        .monitor-section {
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            padding: 10px;
+        }
+
+        .monitor-section h4 {
+            font-size: 9px;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .monitor-section h4 .icon {
+            width: 12px;
+            height: 12px;
+        }
+
+        .monitor-bar {
+            height: 6px;
+            background: var(--bg-secondary);
+            border-radius: 3px;
+            overflow: hidden;
+            margin-bottom: 6px;
+        }
+
+        .monitor-bar-fill {
+            height: 100%;
+            border-radius: 3px;
+            transition: width 0.5s ease;
+        }
+
+        .monitor-bar-fill.cpu { background: var(--accent); }
+        .monitor-bar-fill.ram { background: var(--accent-green); }
+        .monitor-bar-fill.disk { background: var(--accent-purple); }
+
+        .monitor-stats {
+            display: flex;
+            justify-content: space-between;
+            font-size: 9px;
+            color: var(--text-secondary);
+        }
+
+        .monitor-processes {
+            font-size: 9px;
+        }
+
+        .process-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 4px 0;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .process-row:last-child {
+            border-bottom: none;
+        }
+
+        .process-name { color: var(--text-primary); }
+        .process-cpu { color: var(--accent); }
+
+        /* WeChat Window */
+        #wechat-window {
+            top: 25px;
+            left: 5px;
+            width: 306px;
+            height: 340px;
+        }
+
+        .wechat-body {
+            height: 100%;
+            display: flex;
+            background: var(--bg-primary);
+        }
+
+        .wechat-sidebar {
+            width: 40px;
+            background: var(--bg-tertiary);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 12px;
+            gap: 14px;
+            border-right: 1px solid var(--border-color);
+        }
+
+        .wechat-avatar {
+            width: 28px;
+            height: 28px;
+            background: var(--accent-green);
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .wechat-avatar .icon {
+            width: 18px;
+            height: 18px;
+            color: #000;
+        }
+
+        .wechat-nav-item {
+            opacity: 0.5;
+            cursor: pointer;
+            color: var(--text-secondary);
+        }
+
+        .wechat-nav-item:hover, .wechat-nav-item.active {
+            opacity: 1;
+        }
+
+        .wechat-nav-item .icon {
+            width: 18px;
+            height: 18px;
+        }
+
+        .wechat-contacts {
+            width: 85px;
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border-color);
+            overflow-y: auto;
+        }
+
+        .wechat-contact {
+            padding: 10px 8px;
+            cursor: pointer;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .wechat-contact:hover, .wechat-contact.active {
+            background: var(--bg-tertiary);
+        }
+
+        .wechat-contact-name {
+            font-size: 10px;
+            color: var(--text-primary);
+        }
+
+        .wechat-contact-preview {
+            font-size: 9px;
+            color: var(--text-secondary);
+            margin-top: 3px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .wechat-chat {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .wechat-chat-header {
+            padding: 10px 12px;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+            font-size: 12px;
+            color: var(--text-primary);
+            font-weight: 500;
+        }
+
+        .wechat-messages {
+            flex: 1;
+            padding: 10px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .wechat-msg {
+            max-width: 80%;
+            padding: 8px 10px;
+            border-radius: 6px;
+            font-size: 10px;
+        }
+
+        .wechat-msg.sent {
+            background: var(--accent-green);
+            color: #000;
+            align-self: flex-end;
+        }
+
+        .wechat-msg.received {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            align-self: flex-start;
+        }
+
+        .wechat-input-area {
+            padding: 10px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .wechat-input-area input {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 10px;
+            font-family: inherit;
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            outline: none;
+        }
+
+        /* Notes Window */
+        #notes-window {
+            top: 30px;
+            left: 8px;
+            width: 300px;
+            height: 300px;
+        }
+
+        .notes-body {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-primary);
+        }
+
+        .notes-toolbar {
+            display: flex;
+            gap: 6px;
+            padding: 8px;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .notes-toolbar button {
+            padding: 4px 8px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .notes-toolbar button .icon {
+            width: 14px;
+            height: 14px;
+            color: var(--text-secondary);
+        }
+
+        .notes-content {
+            flex: 1;
+            padding: 10px;
+        }
+
+        .notes-content textarea {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: transparent;
+            font-family: inherit;
+            font-size: 10px;
+            color: var(--text-primary);
+            resize: none;
+            outline: none;
+            line-height: 1.6;
+        }
+
+        /* Settings Window */
+        #settings-window {
+            top: 20px;
+            left: 3px;
+            width: 310px;
+            height: 360px;
+        }
+
+        .settings-body {
+            height: 100%;
+            display: flex;
+            background: var(--bg-primary);
+        }
+
+        .settings-sidebar {
+            width: 44px;
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border-color);
+            padding: 10px 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .settings-nav-item {
+            color: var(--text-secondary);
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 6px;
+        }
+
+        .settings-nav-item:hover, .settings-nav-item.active {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+        }
+
+        .settings-nav-item .icon {
+            width: 18px;
+            height: 18px;
+        }
+
+        .settings-main {
+            flex: 1;
+            padding: 14px;
+            overflow-y: auto;
+        }
+
+        .settings-main h3 {
+            font-size: 14px;
+            color: var(--text-primary);
+            margin-bottom: 14px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .settings-main h3 .icon {
+            width: 18px;
+            height: 18px;
+            color: var(--accent);
+        }
+
+        .settings-group {
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 12px;
+        }
+
+        .settings-group h4 {
+            font-size: 9px;
+            color: var(--text-secondary);
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            font-weight: 600;
+        }
+
+        .settings-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .settings-row:last-child {
+            border-bottom: none;
+        }
+
+        .settings-row label {
+            font-size: 11px;
+            color: var(--text-primary);
+        }
+
+        .toggle-switch {
+            width: 36px;
+            height: 18px;
+            background: var(--bg-tertiary);
+            border-radius: 9px;
+            position: relative;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .toggle-switch.on {
+            background: var(--accent-green);
+        }
+
+        .toggle-switch::after {
+            content: '';
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            background: #fff;
+            border-radius: 50%;
+            top: 2px;
+            left: 2px;
+            transition: left 0.2s;
+        }
+
+        .toggle-switch.on::after {
+            left: 20px;
+        }
+
+        /* Dock */
+        .dock {
+            height: 52px;
+            background: rgba(22, 27, 34, 0.95);
+            backdrop-filter: blur(10px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            padding: 0 16px;
+            border-top: 1px solid var(--border-color);
+            position: relative;
+        }
+
+        .dock-item {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-tertiary);
+            border: 1px solid transparent;
+        }
+
+        .dock-item:hover {
+            transform: translateY(-4px);
+            background: var(--bg-elevated);
+        }
+
+        .dock-item .icon {
+            width: 22px;
+            height: 22px;
+            color: var(--text-primary);
+        }
+
+        .dock-item.running {
+            border-color: var(--border-color);
+        }
+
+        .dock-item.running::after {
+            content: '';
+            position: absolute;
+            bottom: -5px;
+            width: 4px;
+            height: 4px;
+            background: var(--text-secondary);
+            border-radius: 50%;
+        }
+
+        .dock-item.active {
+            border-color: var(--accent);
+        }
+
+        .dock-item.active::after {
+            background: var(--accent);
+        }
+
+        .app-drawer-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            transition: all 0.2s;
+        }
+
+        .app-drawer-btn:hover {
+            background: var(--bg-tertiary);
+            transform: translateY(-4px);
+        }
+
+        .app-drawer-btn .icon {
+            width: 20px;
+            height: 20px;
+            color: var(--text-secondary);
+        }
+
+        /* App Drawer Panel */
+        .app-drawer {
+            position: absolute;
+            bottom: 56px;
+            left: 10px;
+            right: 10px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 16px;
+            display: none;
+            box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.5);
+            max-height: 320px;
+            overflow: hidden;
+        }
+
+        .app-drawer.show {
+            display: block;
+        }
+
+        .app-drawer-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .app-drawer-header h3 {
+            font-size: 12px;
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        .app-drawer-close {
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            border-radius: 6px;
+            background: var(--bg-tertiary);
+        }
+
+        .app-drawer-close:hover {
+            background: var(--bg-elevated);
+        }
+
+        .app-drawer-close .icon {
+            width: 14px;
+            height: 14px;
+            color: var(--text-secondary);
+        }
+
+        .app-drawer-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            max-height: 240px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+
+        .app-drawer-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            padding: 12px 8px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .app-drawer-item:hover {
+            background: var(--bg-tertiary);
+        }
+
+        .app-drawer-item .icon {
+            width: 28px;
+            height: 28px;
+            color: var(--accent);
+        }
+
+        .app-drawer-item span {
+            font-size: 9px;
+            color: var(--text-secondary);
+            text-align: center;
+        }
+
+        .dock-divider {
+            width: 1px;
+            height: 30px;
+            background: var(--border-color);
+            margin: 0 4px;
+        }
+
+        /* Screen Recorder Window */
+        #recorder-window {
+            top: 40px;
+            left: 13px;
+            width: 290px;
+            height: 200px;
+        }
+
+        .recorder-body {
+            height: 100%;
+            padding: 16px;
+            background: var(--bg-primary);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+        }
+
+        .recorder-status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 12px;
+            color: var(--text-primary);
+        }
+
+        .recorder-status .rec-dot {
+            width: 10px;
+            height: 10px;
+            background: var(--accent-red);
+            border-radius: 50%;
+            opacity: 0;
+        }
+
+        .recorder-status .rec-dot.recording {
+            opacity: 1;
+            animation: rec-blink 1s infinite;
+        }
+
+        @keyframes rec-blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        .recorder-timer {
+            font-size: 28px;
+            font-weight: 300;
+            color: var(--text-primary);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .recorder-controls {
+            display: flex;
+            gap: 12px;
+        }
+
+        .recorder-btn {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            border: 2px solid var(--border-color);
+            background: var(--bg-tertiary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .recorder-btn:hover {
+            background: var(--bg-elevated);
+            border-color: var(--accent);
+        }
+
+        .recorder-btn .icon {
+            width: 24px;
+            height: 24px;
+        }
+
+        .recorder-btn.record-btn .icon {
+            color: var(--accent-red);
+        }
+
+        .recorder-btn.stop-btn {
+            display: none;
+        }
+
+        .recorder-btn.stop-btn .icon {
+            color: var(--accent-red);
+        }
+
+        .recorder-btn.save-btn {
+            display: none;
+        }
+
+        .recorder-btn.save-btn .icon {
+            color: var(--accent-green);
+        }
+
+        .recorder-body.recording .record-btn {
+            display: none;
+        }
+
+        .recorder-body.recording .stop-btn {
+            display: flex;
+        }
+
+        .recorder-body.has-recording .save-btn {
+            display: flex;
+        }
+
+        .recorder-hint {
+            font-size: 10px;
+            color: var(--text-secondary);
+            text-align: center;
+        }
+
+        /* Recording indicator in top panel */
+        .recording-indicator {
+            display: none;
+            align-items: center;
+            gap: 4px;
+            color: var(--accent-red);
+            font-size: 10px;
+            animation: rec-blink 1s infinite;
+        }
+
+        .recording-indicator.show {
+            display: flex;
+        }
+
+        .recording-indicator .icon {
+            width: 10px;
+            height: 10px;
+        }
+
+        /* Browser Window */
+        #browser-window {
+            top: 20px;
+            left: 3px;
+            width: 310px;
+            height: 350px;
+        }
+
+        .browser-body {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-primary);
+        }
+
+        .browser-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px;
+            background: var(--bg-tertiary);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .browser-nav-btn {
+            width: 24px;
+            height: 24px;
+            border: none;
+            background: var(--bg-secondary);
+            border-radius: 4px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-secondary);
+        }
+
+        .browser-nav-btn:hover {
+            background: var(--bg-elevated);
+            color: var(--text-primary);
+        }
+
+        .browser-url {
+            flex: 1;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            padding: 4px 8px;
+            font-size: 10px;
+            color: var(--text-primary);
+            font-family: inherit;
+        }
+
+        .browser-content {
+            flex: 1;
+            padding: 16px;
+            overflow-y: auto;
+        }
+
+        .browser-page h2 {
+            font-size: 16px;
+            color: var(--text-primary);
+            margin-bottom: 8px;
+        }
+
+        .browser-page p {
+            font-size: 11px;
+            color: var(--text-secondary);
+            margin-bottom: 16px;
+        }
+
+        .browser-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .browser-link {
+            padding: 8px 12px;
+            background: var(--bg-tertiary);
+            border-radius: 6px;
+            color: var(--accent);
+            font-size: 11px;
+            text-decoration: none;
+            cursor: pointer;
+        }
+
+        .browser-link:hover {
+            background: var(--bg-elevated);
+        }
+
+        /* Telegram Window */
+        #telegram-window {
+            top: 25px;
+            left: 5px;
+            width: 306px;
+            height: 340px;
+        }
+
+        .telegram-body {
+            height: 100%;
+            display: flex;
+            background: var(--bg-primary);
+        }
+
+        .telegram-sidebar {
+            width: 100px;
+            background: var(--bg-tertiary);
+            border-right: 1px solid var(--border-color);
+            overflow-y: auto;
+        }
+
+        .telegram-chat {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 8px;
+            cursor: pointer;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .telegram-chat:hover, .telegram-chat.active {
+            background: var(--bg-elevated);
+        }
+
+        .telegram-avatar {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: var(--accent);
+            color: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: bold;
+            flex-shrink: 0;
+        }
+
+        .telegram-chat-info {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .telegram-chat-info .name {
+            font-size: 10px;
+            color: var(--text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .telegram-chat-info .preview {
+            font-size: 9px;
+            color: var(--text-secondary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .telegram-main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .telegram-messages {
+            flex: 1;
+            padding: 10px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .telegram-msg {
+            max-width: 80%;
+            padding: 8px 12px;
+            border-radius: 12px;
+            font-size: 11px;
+        }
+
+        .telegram-msg.sent {
+            background: var(--accent);
+            color: #000;
+            align-self: flex-end;
+            border-bottom-right-radius: 4px;
+        }
+
+        .telegram-msg.received {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            align-self: flex-start;
+            border-bottom-left-radius: 4px;
+        }
+
+        .telegram-input-area {
+            display: flex;
+            gap: 8px;
+            padding: 10px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .telegram-input-area input {
+            flex: 1;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 8px 14px;
+            color: var(--text-primary);
+            font-size: 11px;
+            font-family: inherit;
+            outline: none;
+        }
+
+        .telegram-input-area button {
+            width: 32px;
+            height: 32px;
+            background: var(--accent);
+            border: none;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .telegram-input-area button .icon {
+            width: 16px;
+            height: 16px;
+            color: #000;
+        }
+
+        /* Music Window */
+        #music-window {
+            top: 30px;
+            left: 8px;
+            width: 300px;
+            height: 320px;
+        }
+
+        .music-body {
+            height: 100%;
+            padding: 16px;
+            background: var(--bg-primary);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .music-art {
+            width: 100px;
+            height: 100px;
+            background: var(--bg-tertiary);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .music-info {
+            text-align: center;
+        }
+
+        .music-title {
+            font-size: 14px;
+            color: var(--text-primary);
+            font-weight: 500;
+        }
+
+        .music-artist {
+            font-size: 11px;
+            color: var(--text-secondary);
+        }
+
+        .music-progress {
+            width: 100%;
+        }
+
+        .music-progress-bar {
+            height: 4px;
+            background: var(--bg-tertiary);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        .music-progress-fill {
+            height: 100%;
+            width: 37%;
+            background: var(--accent);
+            border-radius: 2px;
+        }
+
+        .music-time {
+            display: flex;
+            justify-content: space-between;
+            font-size: 9px;
+            color: var(--text-secondary);
+            margin-top: 4px;
+        }
+
+        .music-controls {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .music-btn {
+            width: 36px;
+            height: 36px;
+            border: none;
+            background: var(--bg-tertiary);
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-primary);
+        }
+
+        .music-btn:hover {
+            background: var(--bg-elevated);
+        }
+
+        .music-btn.play-btn {
+            width: 48px;
+            height: 48px;
+            background: var(--accent);
+            color: #000;
+        }
+
+        .music-btn .icon {
+            width: 18px;
+            height: 18px;
+        }
+
+        .music-playlist {
+            width: 100%;
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .music-track {
+            padding: 8px;
+            font-size: 10px;
+            color: var(--text-secondary);
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .music-track:hover, .music-track.active {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+        }
+
+        /* Camera Window */
+        #camera-window {
+            top: 20px;
+            left: 3px;
+            width: 310px;
+            height: 340px;
+        }
+
+        .camera-body {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            background: #000;
+        }
+
+        .camera-viewfinder {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+        }
+
+        .camera-placeholder {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .camera-placeholder span {
+            font-size: 11px;
+            color: var(--text-secondary);
+        }
+
+        .camera-controls {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 32px;
+            padding: 16px;
+            background: rgba(0,0,0,0.8);
+        }
+
+        .camera-btn {
+            width: 40px;
+            height: 40px;
+            border: none;
+            background: var(--bg-tertiary);
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-primary);
+        }
+
+        .camera-btn:hover {
+            background: var(--bg-elevated);
+        }
+
+        .camera-btn.shutter {
+            width: 56px;
+            height: 56px;
+            background: #fff;
+            border: 4px solid var(--bg-tertiary);
+        }
+
+        .camera-btn.shutter:hover {
+            background: #ddd;
+        }
+
+        .camera-btn .icon {
+            width: 18px;
+            height: 18px;
+        }
+
+        /* Calculator Window */
+        #calculator-window {
+            top: 30px;
+            left: 18px;
+            width: 280px;
+            height: 320px;
+        }
+
+        .calc-body {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-primary);
+        }
+
+        .calc-display {
+            padding: 20px 16px;
+            font-size: 32px;
+            color: var(--text-primary);
+            text-align: right;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+            min-height: 70px;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            overflow: hidden;
+        }
+
+        .calc-buttons {
+            flex: 1;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1px;
+            background: var(--border-color);
+        }
+
+        .calc-btn {
+            border: none;
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            font-size: 18px;
+            font-family: inherit;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.1s;
+        }
+
+        .calc-btn:hover {
+            background: var(--bg-elevated);
+        }
+
+        .calc-btn:active {
+            background: var(--accent);
+            color: #000;
+        }
+
+        .calc-btn.func {
+            background: var(--bg-secondary);
+            color: var(--accent);
+        }
+
+        .calc-btn.op {
+            background: var(--accent);
+            color: #000;
+        }
+
+        .calc-btn.op:hover {
+            background: #7ab8ff;
+        }
+
+        .calc-btn.zero {
+            grid-column: span 2;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 3px; }
+    </style>
+</head>
+<body>
+    <div class="phone-frame">
+        <div class="phone-screen">
+            <!-- SVG Icon Definitions -->
+            <svg style="display: none;">
+                <defs>
+                    <!-- Terminal -->
+                    <symbol id="icon-terminal" viewBox="0 0 24 24">
+                        <path d="M4 17l6-5-6-5v10zm8 0h8v-2h-8v2z"/>
+                    </symbol>
+                    <!-- Folder -->
+                    <symbol id="icon-folder" viewBox="0 0 24 24">
+                        <path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+                    </symbol>
+                    <!-- File -->
+                    <symbol id="icon-file" viewBox="0 0 24 24">
+                        <path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11z"/>
+                    </symbol>
+                    <!-- Code -->
+                    <symbol id="icon-code" viewBox="0 0 24 24">
+                        <path d="M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/>
+                    </symbol>
+                    <!-- AI/Brain -->
+                    <symbol id="icon-ai" viewBox="0 0 24 24">
+                        <path d="M21 10.5h-1.5v-1c0-.83-.67-1.5-1.5-1.5h-2V6.5c0-.83-.67-1.5-1.5-1.5h-1V3.5c0-.83-.67-1.5-1.5-1.5S10.5 2.67 10.5 3.5V5h-1c-.83 0-1.5.67-1.5 1.5V8H6c-.83 0-1.5.67-1.5 1.5v1H3c-.83 0-1.5.67-1.5 1.5S2.17 13.5 3 13.5h1.5v1c0 .83.67 1.5 1.5 1.5h2v1.5c0 .83.67 1.5 1.5 1.5h1v1.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5V19h1c.83 0 1.5-.67 1.5-1.5V16h2c.83 0 1.5-.67 1.5-1.5v-1H21c.83 0 1.5-.67 1.5-1.5s-.67-1.5-1.5-1.5zM12 16c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4z"/>
+                    </symbol>
+                    <!-- Settings/Gear -->
+                    <symbol id="icon-settings" viewBox="0 0 24 24">
+                        <path d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/>
+                    </symbol>
+                    <!-- Wifi -->
+                    <symbol id="icon-wifi" viewBox="0 0 24 24">
+                        <path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4l2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/>
+                    </symbol>
+                    <!-- Bluetooth -->
+                    <symbol id="icon-bluetooth" viewBox="0 0 24 24">
+                        <path d="M17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z"/>
+                    </symbol>
+                    <!-- Bell/Notification -->
+                    <symbol id="icon-bell" viewBox="0 0 24 24">
+                        <path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2zm-2 1H8v-6c0-2.48 1.51-4.5 4-4.5s4 2.02 4 4.5v6z"/>
+                    </symbol>
+                    <!-- Battery -->
+                    <symbol id="icon-battery" viewBox="0 0 24 24">
+                        <path d="M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33c.74 0 1.34-.6 1.34-1.33V5.33C17 4.6 16.4 4 15.67 4z"/>
+                    </symbol>
+                    <!-- Brightness/Sun -->
+                    <symbol id="icon-sun" viewBox="0 0 24 24">
+                        <path d="M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z"/>
+                    </symbol>
+                    <!-- Volume -->
+                    <symbol id="icon-volume" viewBox="0 0 24 24">
+                        <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+                    </symbol>
+                    <!-- Airplane -->
+                    <symbol id="icon-airplane" viewBox="0 0 24 24">
+                        <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/>
+                    </symbol>
+                    <!-- Moon/Night -->
+                    <symbol id="icon-moon" viewBox="0 0 24 24">
+                        <path d="M9 2c-1.05 0-2.05.16-3 .46 4.06 1.27 7 5.06 7 9.54 0 4.48-2.94 8.27-7 9.54.95.3 1.95.46 3 .46 5.52 0 10-4.48 10-10S14.52 2 9 2z"/>
+                    </symbol>
+                    <!-- Rotate -->
+                    <symbol id="icon-rotate" viewBox="0 0 24 24">
+                        <path d="M16.48 2.52c3.27 1.55 5.61 4.72 5.97 8.48h1.5C23.44 4.84 18.29 0 12 0l-.66.03 3.81 3.81 1.33-1.32zm-6.25-.77c-.59-.59-1.54-.59-2.12 0L1.75 8.11c-.59.59-.59 1.54 0 2.12l12.02 12.02c.59.59 1.54.59 2.12 0l6.36-6.36c.59-.59.59-1.54 0-2.12L10.23 1.75zm4.6 19.44L2.81 9.17l6.36-6.36 12.02 12.02-6.36 6.36zm-7.31.29l-3.81-3.81-.66.03c0 6.29 4.84 11.44 11 11.92v-1.5c-3.76-.36-6.93-2.7-8.48-5.97l1.95-.67z"/>
+                    </symbol>
+                    <!-- Location -->
+                    <symbol id="icon-location" viewBox="0 0 24 24">
+                        <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+                    </symbol>
+                    <!-- Chat/Message -->
+                    <symbol id="icon-chat" viewBox="0 0 24 24">
+                        <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z"/>
+                    </symbol>
+                    <!-- Send -->
+                    <symbol id="icon-send" viewBox="0 0 24 24">
+                        <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+                    </symbol>
+                    <!-- Globe/Web -->
+                    <symbol id="icon-globe" viewBox="0 0 24 24">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
+                    </symbol>
+                    <!-- Music -->
+                    <symbol id="icon-music" viewBox="0 0 24 24">
+                        <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+                    </symbol>
+                    <!-- Monitor/Chart -->
+                    <symbol id="icon-monitor" viewBox="0 0 24 24">
+                        <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/>
+                    </symbol>
+                    <!-- Note/Document -->
+                    <symbol id="icon-note" viewBox="0 0 24 24">
+                        <path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zM6 20V4h7v5h5v11H6z"/>
+                    </symbol>
+                    <!-- Home -->
+                    <symbol id="icon-home" viewBox="0 0 24 24">
+                        <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
+                    </symbol>
+                    <!-- Download -->
+                    <symbol id="icon-download" viewBox="0 0 24 24">
+                        <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>
+                    </symbol>
+                    <!-- Image -->
+                    <symbol id="icon-image" viewBox="0 0 24 24">
+                        <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/>
+                    </symbol>
+                    <!-- Trash -->
+                    <symbol id="icon-trash" viewBox="0 0 24 24">
+                        <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
+                    </symbol>
+                    <!-- Search -->
+                    <symbol id="icon-search" viewBox="0 0 24 24">
+                        <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+                    </symbol>
+                    <!-- Git -->
+                    <symbol id="icon-git" viewBox="0 0 24 24">
+                        <path d="M2.6 10.59L8.38 4.8l1.69 1.7c-.24.85.15 1.78.93 2.23v5.54c-.6.34-1 .99-1 1.73 0 1.1.9 2 2 2s2-.9 2-2c0-.74-.4-1.39-1-1.73V9.41l1.61 1.61c-.15.36-.24.75-.24 1.15 0 1.66 1.34 3 3 3s3-1.34 3-3-1.34-3-3-3c-.4 0-.79.09-1.15.24l-1.61-1.61c.33-.61.43-1.33.24-2.02-.19-.69-.67-1.28-1.32-1.62-.65-.34-1.42-.39-2.11-.14L9.73 2.79c.39-.39.39-1.02 0-1.41-.39-.39-1.02-.39-1.41 0L2.6 7.1c-.39.39-.39 1.02 0 1.41s1.02.39 1.41 0l6.72-6.72c-.39.39-.39 1.02 0 1.41l5.79 5.79c-.39.39-.39 1.02 0 1.41.39.39 1.02.39 1.41 0l-5.79-5.79 5.79-5.79"/>
+                    </symbol>
+                    <!-- Bug -->
+                    <symbol id="icon-bug" viewBox="0 0 24 24">
+                        <path d="M20 8h-2.81c-.45-.78-1.07-1.45-1.82-1.96L17 4.41 15.59 3l-2.17 2.17C12.96 5.06 12.49 5 12 5c-.49 0-.96.06-1.41.17L8.41 3 7 4.41l1.62 1.63C7.88 6.55 7.26 7.22 6.81 8H4v2h2.09c-.05.33-.09.66-.09 1v1H4v2h2v1c0 .34.04.67.09 1H4v2h2.81c1.04 1.79 2.97 3 5.19 3s4.15-1.21 5.19-3H20v-2h-2.09c.05-.33.09-.66.09-1v-1h2v-2h-2v-1c0-.34-.04-.67-.09-1H20V8zm-6 8h-4v-2h4v2zm0-4h-4v-2h4v2z"/>
+                    </symbol>
+                    <!-- Extension -->
+                    <symbol id="icon-extension" viewBox="0 0 24 24">
+                        <path d="M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-2 .9-2 2v3.8h1.5c1.52 0 2.75 1.23 2.75 2.75S5.02 16.3 3.5 16.3H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.52 1.23-2.75 2.75-2.75s2.75 1.23 2.75 2.75V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z"/>
+                    </symbol>
+                    <!-- User -->
+                    <symbol id="icon-user" viewBox="0 0 24 24">
+                        <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
+                    </symbol>
+                    <!-- Users -->
+                    <symbol id="icon-users" viewBox="0 0 24 24">
+                        <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
+                    </symbol>
+                    <!-- Star -->
+                    <symbol id="icon-star" viewBox="0 0 24 24">
+                        <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>
+                    </symbol>
+                    <!-- Plus -->
+                    <symbol id="icon-plus" viewBox="0 0 24 24">
+                        <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+                    </symbol>
+                    <!-- Save -->
+                    <symbol id="icon-save" viewBox="0 0 24 24">
+                        <path d="M17 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/>
+                    </symbol>
+                    <!-- Arrow Left -->
+                    <symbol id="icon-arrow-left" viewBox="0 0 24 24">
+                        <path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/>
+                    </symbol>
+                    <!-- Arrow Right -->
+                    <symbol id="icon-arrow-right" viewBox="0 0 24 24">
+                        <path d="M8.59 16.59L10 18l6-6-6-6-1.41 1.41L13.17 12z"/>
+                    </symbol>
+                    <!-- Telegram -->
+                    <symbol id="icon-telegram" viewBox="0 0 24 24">
+                        <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/>
+                    </symbol>
+                    <!-- CPU -->
+                    <symbol id="icon-cpu" viewBox="0 0 24 24">
+                        <path d="M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2zm-4 6H7V7h10v10z"/>
+                    </symbol>
+                    <!-- Memory -->
+                    <symbol id="icon-memory" viewBox="0 0 24 24">
+                        <path d="M2 15h6v2H2zm0-4h8v2H2zm0-4h10v2H2zm14 8.18V5H4v14h10.18L22 26.82V5c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h10.18L22 26.82"/>
+                    </symbol>
+                    <!-- Storage -->
+                    <symbol id="icon-storage" viewBox="0 0 24 24">
+                        <path d="M2 20h20v-4H2v4zm2-3h2v2H4v-2zM2 4v4h20V4H2zm4 3H4V5h2v2zm-4 7h20v-4H2v4zm2-3h2v2H4v-2z"/>
+                    </symbol>
+                    <!-- Record -->
+                    <symbol id="icon-record" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="8"/>
+                    </symbol>
+                    <!-- Stop -->
+                    <symbol id="icon-stop" viewBox="0 0 24 24">
+                        <rect x="6" y="6" width="12" height="12"/>
+                    </symbol>
+                    <!-- Video -->
+                    <symbol id="icon-video" viewBox="0 0 24 24">
+                        <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/>
+                    </symbol>
+                    <!-- Play -->
+                    <symbol id="icon-play" viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z"/>
+                    </symbol>
+                    <!-- Pause -->
+                    <symbol id="icon-pause" viewBox="0 0 24 24">
+                        <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                    </symbol>
+                    <!-- Phone -->
+                    <symbol id="icon-phone" viewBox="0 0 24 24">
+                        <path d="M16 1H8C6.34 1 5 2.34 5 4v16c0 1.66 1.34 3 3 3h8c1.66 0 3-1.34 3-3V4c0-1.66-1.34-3-3-3zm-2 20h-4v-1h4v1zm3.25-3H6.75V4h10.5v14z"/>
+                    </symbol>
+                </defs>
+            </svg>
+
+            <!-- Top Panel -->
+            <div class="top-panel">
+                <div class="panel-left">
+                    <div class="activities-btn" id="activities-btn">N1</div>
+                    <div class="workspace-indicator">
+                        <div class="workspace-dot active" data-ws="1"></div>
+                        <div class="workspace-dot" data-ws="2"></div>
+                        <div class="workspace-dot" data-ws="3"></div>
+                    </div>
+                    <div class="status-indicators">
+                        <span class="status-badge offline">OFFLINE</span>
+                        <span class="status-badge local-ai">LOCAL AI</span>
+                    </div>
+                </div>
+                <div class="recording-indicator" id="recording-indicator">
+                        <svg class="icon"><use href="#icon-record"/></svg>
+                        <span>REC</span>
+                    </div>
+                    <div class="panel-center" id="panel-time">Thu 12:34</div>
+                <div class="panel-right">
+                    <div class="mode-toggle" id="mode-toggle" title="Switch Phone/Desktop Mode">
+                        <svg class="icon icon-sm mode-desktop"><use href="#icon-phone"/></svg>
+                        <svg class="icon icon-sm mode-phone" style="display:none"><use href="#icon-monitor"/></svg>
+                    </div>
+                    <div class="system-tray">
+                        <span class="tray-item" id="notif-btn"><svg class="icon"><use href="#icon-bell"/></svg></span>
+                        <span class="tray-item"><svg class="icon"><use href="#icon-wifi"/></svg></span>
+                        <span class="tray-item" id="qs-btn"><svg class="icon"><use href="#icon-settings"/></svg></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Settings -->
+            <div class="quick-settings" id="quick-settings">
+                <div class="qs-header">
+                    <h3>N1OS Control</h3>
+                    <span style="font-size: 10px; color: var(--text-secondary);">v1.0</span>
+                </div>
+                <div class="qs-toggles">
+                    <div class="qs-toggle active" data-toggle="wifi">
+                        <svg class="icon"><use href="#icon-wifi"/></svg>
+                    </div>
+                    <div class="qs-toggle active" data-toggle="bt">
+                        <svg class="icon"><use href="#icon-bluetooth"/></svg>
+                    </div>
+                    <div class="qs-toggle" data-toggle="airplane">
+                        <svg class="icon"><use href="#icon-airplane"/></svg>
+                    </div>
+                    <div class="qs-toggle active" data-toggle="night">
+                        <svg class="icon"><use href="#icon-moon"/></svg>
+                    </div>
+                    <div class="qs-toggle" data-toggle="rotate">
+                        <svg class="icon"><use href="#icon-rotate"/></svg>
+                    </div>
+                    <div class="qs-toggle active" data-toggle="loc">
+                        <svg class="icon"><use href="#icon-location"/></svg>
+                    </div>
+                </div>
+                <div class="qs-slider">
+                    <label><svg class="icon"><use href="#icon-sun"/></svg> Brightness</label>
+                    <input type="range" min="0" max="100" value="70">
+                </div>
+                <div class="qs-slider">
+                    <label><svg class="icon"><use href="#icon-volume"/></svg> Volume</label>
+                    <input type="range" min="0" max="100" value="50">
+                </div>
+                <div class="qs-info">
+                    <span class="battery-info"><svg class="icon"><use href="#icon-battery"/></svg> 87%</span>
+                    <span>N1OS 1.0</span>
+                </div>
+            </div>
+
+            <!-- Notifications Panel -->
+            <div class="notifications-panel" id="notifications-panel">
+                <div class="notif-header">
+                    <h3>Notifications</h3>
+                    <span class="notif-clear">Clear all</span>
+                </div>
+                <div class="notif-item">
+                    <div class="notif-app"><svg class="icon"><use href="#icon-ai"/></svg><span>DeepSeek</span></div>
+                    <div class="title">Model loaded</div>
+                    <div class="body">deepseek-r1:1.5b ready for inference</div>
+                    <div class="time">2 min ago</div>
+                </div>
+                <div class="notif-item">
+                    <div class="notif-app"><svg class="icon"><use href="#icon-settings"/></svg><span>System</span></div>
+                    <div class="title">Update available</div>
+                    <div class="body">N1OS 1.1 ready to install</div>
+                    <div class="time">15 min ago</div>
+                </div>
+                <div class="notif-item">
+                    <div class="notif-app"><svg class="icon"><use href="#icon-chat"/></svg><span>WeChat</span></div>
+                    <div class="title">Alice</div>
+                    <div class="body">Check out this Linux distro...</div>
+                    <div class="time">1 hour ago</div>
+                </div>
+            </div>
+
+            <!-- Desktop Area -->
+            <div class="desktop" id="desktop">
+                <!-- Desktop Icons -->
+                <div class="home-screen" id="home-screen">
+                    <!-- Clock -->
+                    <div class="widget-clock">
+                        <div class="clock-time" id="home-clock">12:34</div>
+                        <div class="clock-date" id="home-date">Thursday, January 29</div>
+                        <div class="clock-greeting" id="home-greeting">Good afternoon, n1</div>
+                    </div>
+
+                    <!-- AI Status Widget -->
+                    <div class="widget widget-ai" data-window="ai-window">
+                        <div class="widget-header">
+                            <h4>Local AI</h4>
+                            <svg class="icon"><use href="#icon-ai"/></svg>
+                        </div>
+                        <div class="ai-widget-status">
+                            <div class="ai-widget-dot"></div>
+                            <div class="ai-widget-info">
+                                <div class="model-name">DeepSeek R1 1.5B</div>
+                                <div class="model-detail">Running on-device -- 1.1 GB loaded</div>
+                            </div>
+                            <div class="ai-widget-btn">Chat</div>
+                        </div>
+                    </div>
+
+                    <!-- Quick Launch -->
+                    <div class="quick-launch">
+                        <div class="quick-launch-item ql-terminal" data-window="terminal-window">
+                            <svg class="icon"><use href="#icon-terminal"/></svg>
+                            <span>Terminal</span>
+                        </div>
+                        <div class="quick-launch-item ql-code" data-window="vscode-window">
+                            <svg class="icon"><use href="#icon-code"/></svg>
+                            <span>Code</span>
+                        </div>
+                        <div class="quick-launch-item ql-files" data-window="files-window">
+                            <svg class="icon"><use href="#icon-folder"/></svg>
+                            <span>Files</span>
+                        </div>
+                        <div class="quick-launch-item ql-browser" data-window="browser-window">
+                            <svg class="icon"><use href="#icon-globe"/></svg>
+                            <span>Browser</span>
+                        </div>
+                    </div>
+
+                    <!-- System Stats -->
+                    <div class="widget">
+                        <div class="widget-header">
+                            <h4>System</h4>
+                            <svg class="icon"><use href="#icon-monitor"/></svg>
+                        </div>
+                        <div class="widget-stats">
+                            <div class="stat-item">
+                                <div class="stat-ring">
+                                    <svg viewBox="0 0 40 40">
+                                        <circle class="bg" cx="20" cy="20" r="16"/>
+                                        <circle class="fill" cx="20" cy="20" r="16" stroke="var(--accent-green)" stroke-dasharray="100.5" id="home-cpu-ring" stroke-dashoffset="75"/>
+                                    </svg>
+                                    <span class="val" id="home-cpu-val">25%</span>
+                                </div>
+                                <span class="stat-label">CPU</span>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-ring">
+                                    <svg viewBox="0 0 40 40">
+                                        <circle class="bg" cx="20" cy="20" r="16"/>
+                                        <circle class="fill" cx="20" cy="20" r="16" stroke="var(--accent)" stroke-dasharray="100.5" id="home-ram-ring" stroke-dashoffset="58"/>
+                                    </svg>
+                                    <span class="val" id="home-ram-val">42%</span>
+                                </div>
+                                <span class="stat-label">RAM</span>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-ring">
+                                    <svg viewBox="0 0 40 40">
+                                        <circle class="bg" cx="20" cy="20" r="16"/>
+                                        <circle class="fill" cx="20" cy="20" r="16" stroke="var(--accent-orange)" stroke-dasharray="100.5" stroke-dashoffset="27"/>
+                                    </svg>
+                                    <span class="val">73%</span>
+                                </div>
+                                <span class="stat-label">Battery</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Music Widget -->
+                    <div class="widget" data-window="music-window">
+                        <div class="widget-header">
+                            <h4>Now Playing</h4>
+                            <svg class="icon"><use href="#icon-music"/></svg>
+                        </div>
+                        <div class="widget-music-mini">
+                            <div class="music-mini-art">
+                                <svg class="icon"><use href="#icon-music"/></svg>
+                            </div>
+                            <div class="music-mini-info">
+                                <div class="track">Lofi Beats</div>
+                                <div class="artist">Chill Vibes</div>
+                            </div>
+                            <div class="music-mini-controls">
+                                <button class="music-mini-btn" id="home-music-play"><svg class="icon"><use href="#icon-play"/></svg></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Recent Files -->
+                    <div class="widget" data-window="files-window">
+                        <div class="widget-header">
+                            <h4>Recent</h4>
+                            <svg class="icon"><use href="#icon-folder"/></svg>
+                        </div>
+                        <div class="recent-item">
+                            <svg class="icon"><use href="#icon-code"/></svg>
+                            <span class="recent-name">main.rs</span>
+                            <span class="recent-time">2m ago</span>
+                        </div>
+                        <div class="recent-item">
+                            <svg class="icon"><use href="#icon-note"/></svg>
+                            <span class="recent-name">n1os-todo.md</span>
+                            <span class="recent-time">15m ago</span>
+                        </div>
+                        <div class="recent-item">
+                            <svg class="icon"><use href="#icon-file"/></svg>
+                            <span class="recent-name">kernel-config.txt</span>
+                            <span class="recent-time">1h ago</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Windows -->
+                <!-- Terminal Window -->
+                <div class="window" id="terminal-window">
+                    <div class="window-header">
+                        <div class="window-title">
+                            <svg class="icon"><use href="#icon-terminal"/></svg>
+                            <span>Terminal</span>
+                        </div>
+                        <div class="window-controls">
+                            <div class="window-btn minimize" data-action="minimize"></div>
+                            <div class="window-btn maximize" data-action="maximize"></div>
+                            <div class="window-btn close" data-action="close"></div>
+                        </div>
+                    </div>
+                    <div class="window-content">
+                        <div class="terminal-body">
+                            <div class="terminal-content" id="terminal-content">
+                                <div class="terminal-line output">N1OS Terminal v1.0</div>
+                                <div class="terminal-line output">Type 'help' for commands</div>
+                                <div class="terminal-line"><span class="prompt">n1</span>:<span class="path">~</span>$ _</div>
+                            </div>
+                            <div class="terminal-input-line">
+                                <span class="prompt">$</span>
+                                <input type="text" id="terminal-input" autocomplete="off" spellcheck="false">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- AI Window -->
+                <div class="window" id="ai-window">
+                    <div class="window-header">
+                        <div class="window-title">
+                            <svg class="icon"><use href="#icon-ai"/></svg>
+                            <span>DeepSeek AI</span>
+                        </div>
+                        <div class="window-controls">
+                            <div class="window-btn minimize" data-action="minimize"></div>
+                            <div class="window-btn maximize" data-action="maximize"></div>
+                            <div class="window-btn close" data-action="close"></div>
+                        </div>
+                    </div>
+                    <div class="window-content">
+                        <div class="ai-body">
+                            <div class="ai-status">
+                                <div class="ai-status-dot"></div>
+                                <span>deepseek-r1:1.5b | local inference | 1.8GB VRAM</span>
+                            </div>
+                            <div class="chat-messages" id="chat-messages">
+                                <div class="message ai">Hi! I'm DeepSeek running locally on N1OS. All processing happens on-device for complete privacy. How can I help?</div>
+                            </div>
+                            <div class="chat-input-area">
+                                <input type="text" id="chat-input" placeholder="Message DeepSeek..." autocomplete="off">
+                                <button id="send-btn"><svg class="icon"><use href="#icon-send"/></svg></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Files Window -->
+                <div class="window" id="files-window">
+                    <div class="window-header">
+                        <div class="window-title">
+                            <svg class="icon"><use href="#icon-folder"/></svg>
+                            <span>Files</span>
+                        </div>
+                        <div class="window-controls">
+                            <div class="window-btn minimize" data-action="minimize"></div>
+                            <div class="window-btn maximize" data-action="maximize"></div>
+                            <div class="window-btn close" data-action="close"></div>
+                        </div>
+                    </div>
+                    <div class="window-content">
+                        <div class="files-body">
+                            <div class="files-toolbar">
+                                <button><svg class="icon"><use href="#icon-arrow-left"/></svg></button>
+                                <button><svg class="icon"><use href="#icon-arrow-right"/></svg></button>
+                                <div class="files-path">/home/n1</div>
+                            </div>
+                            <div class="files-main">
+                                <div class="files-sidebar">
+                                    <div class="files-sidebar-item active"><svg class="icon"><use href="#icon-home"/></svg> Home</div>
+                                    <div class="files-sidebar-item"><svg class="icon"><use href="#icon-file"/></svg> Docs</div>
+                                    <div class="files-sidebar-item"><svg class="icon"><use href="#icon-download"/></svg> Down</div>
+                                    <div class="files-sidebar-item"><svg class="icon"><use href="#icon-image"/></svg> Pics</div>
+                                    <div class="files-sidebar-item"><svg class="icon"><use href="#icon-trash"/></svg> Trash</div>
+                                </div>
+                                <div class="files-grid">
+                                    <div class="file-item"><svg class="icon folder"><use href="#icon-folder"/></svg><span>Documents</span></div>
+                                    <div class="file-item"><svg class="icon folder"><use href="#icon-folder"/></svg><span>Downloads</span></div>
+                                    <div class="file-item"><svg class="icon folder"><use href="#icon-folder"/></svg><span>Pictures</span></div>
+                                    <div class="file-item"><svg class="icon folder"><use href="#icon-folder"/></svg><span>Music</span></div>
+                                    <div class="file-item"><svg class="icon folder"><use href="#icon-folder"/></svg><span>Videos</span></div>
+                                    <div class="file-item"><svg class="icon folder"><use href="#icon-folder"/></svg><span>.config</span></div>
+                                    <div class="file-item"><svg class="icon folder"><use href="#icon-folder"/></svg><span>Projects</span></div>
+                                    <div class="file-item"><svg class="icon"><use href="#icon-file"/></svg><span>notes.md</span></div>
+                                    <div class="file-item"><svg class="icon"><use href="#icon-file"/></svg><span>.bashrc</span></div>
+                                    <div class="file-item"><svg class="icon folder"><use href="#icon-folder"/></svg><span>AI-Models</span></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VS Code Window -->
+                <div class="window" id="vscode-window">
+                    <div class="window-header">
+                        <div class="window-title">
+                            <svg class="icon"><use href="#icon-code"/></svg>
+                            <span>Code - main.py</span>
+                        </div>
+                        <div class="window-controls">
+                            <div class="window-btn minimize" data-action="minimize"></div>
+                            <div class="window-btn maximize" data-action="maximize"></div>
+                            <div class="window-btn close" data-action="close"></div>
+                        </div>
+                    </div>
+                    <div class="window-content">
+                        <div class="vscode-body">
+                            <div class="vscode-sidebar">
+                                <div class="vscode-sidebar-icon active"><svg class="icon"><use href="#icon-file"/></svg></div>
+                                <div class="vscode-sidebar-icon"><svg class="icon"><use href="#icon-search"/></svg></div>
+                                <div class="vscode-sidebar-icon"><svg class="icon"><use href="#icon-git"/></svg></div>
+                                <div class="vscode-sidebar-icon"><svg class="icon"><use href="#icon-bug"/></svg></div>
+                                <div class="vscode-sidebar-icon"><svg class="icon"><use href="#icon-extension"/></svg></div>
+                            </div>
+                            <div class="vscode-explorer">
+                                <div class="vscode-explorer-header">Explorer</div>
+                                <div class="vscode-file-tree">
+                                    <div class="vscode-tree-item"><svg class="icon folder"><use href="#icon-folder"/></svg> n1os-app</div>
+                                    <div class="vscode-tree-item" style="padding-left: 12px;"><svg class="icon folder"><use href="#icon-folder"/></svg> src</div>
+                                    <div class="vscode-tree-item active" style="padding-left: 22px;"><svg class="icon file"><use href="#icon-file"/></svg> main.py</div>
+                                    <div class="vscode-tree-item" style="padding-left: 22px;"><svg class="icon file"><use href="#icon-file"/></svg> utils.py</div>
+                                    <div class="vscode-tree-item" style="padding-left: 12px;"><svg class="icon file"><use href="#icon-file"/></svg> config.json</div>
+                                    <div class="vscode-tree-item" style="padding-left: 12px;"><svg class="icon file"><use href="#icon-file"/></svg> README.md</div>
+                                </div>
+                            </div>
+                            <div class="vscode-editor">
+                                <div class="vscode-tabs">
+                                    <div class="vscode-tab active"><svg class="icon"><use href="#icon-file"/></svg> main.py</div>
+                                    <div class="vscode-tab"><svg class="icon"><use href="#icon-file"/></svg> utils.py</div>
+                                </div>
+                                <div class="vscode-code">
+<span class="comment"># N1OS Application</span>
+<span class="keyword">import</span> os
+<span class="keyword">from</span> deepseek <span class="keyword">import</span> LocalLLM
+
+<span class="keyword">def</span> <span class="function">main</span>():
+    <span class="comment"># Initialize local AI</span>
+    model = LocalLLM(
+        path=<span class="string">"/models/deepseek"</span>,
+        threads=<span class="number">4</span>
+    )
+
+    <span class="keyword">print</span>(<span class="string">"N1OS AI Ready"</span>)
+
+    <span class="keyword">while</span> <span class="keyword">True</span>:
+        query = <span class="keyword">input</span>(<span class="string">"&gt; "</span>)
+        response = model.chat(query)
+        <span class="keyword">print</span>(response)
+
+<span class="keyword">if</span> __name__ == <span class="string">"__main__"</span>:
+    main()
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- System Monitor Window -->
+                <div class="window" id="monitor-window">
+                    <div class="window-header">
+                        <div class="window-title">
+                            <svg class="icon"><use href="#icon-monitor"/></svg>
+                            <span>System Monitor</span>
+                        </div>
+                        <div class="window-controls">
+                            <div class="window-btn minimize" data-action="minimize"></div>
+                            <div class="window-btn maximize" data-action="maximize"></div>
+                            <div class="window-btn close" data-action="close"></div>
+                        </div>
+                    </div>
+                    <div class="window-content">
+                        <div class="monitor-body">
+                            <div class="monitor-section">
+                                <h4><svg class="icon"><use href="#icon-cpu"/></svg> CPU</h4>
+                                <div class="monitor-bar"><div class="monitor-bar-fill cpu" id="cpu-bar" style="width: 23%"></div></div>
+                                <div class="monitor-stats"><span>Rockchip RK3399S</span><span id="cpu-val">23%</span></div>
+                            </div>
+                            <div class="monitor-section">
+                                <h4><svg class="icon"><use href="#icon-storage"/></svg> Memory</h4>
+                                <div class="monitor-bar"><div class="monitor-bar-fill ram" id="ram-bar" style="width: 42%"></div></div>
+                                <div class="monitor-stats"><span>1.7GB / 4GB</span><span id="ram-val">42%</span></div>
+                            </div>
+                            <div class="monitor-section">
+                                <h4><svg class="icon"><use href="#icon-storage"/></svg> Storage</h4>
+                                <div class="monitor-bar"><div class="monitor-bar-fill disk" style="width: 58%"></div></div>
+                                <div class="monitor-stats"><span>37GB / 64GB</span><span>58%</span></div>
+                            </div>
+                            <div class="monitor-section">
+                                <h4>Processes</h4>
+                                <div class="monitor-processes">
+                                    <div class="process-row"><span class="process-name">ollama</span><span class="process-cpu">12.4%</span></div>
+                                    <div class="process-row"><span class="process-name">code-oss</span><span class="process-cpu">4.2%</span></div>
+                                    <div class="process-row"><span class="process-name">phosh</span><span class="process-cpu">2.8%</span></div>
+                                    <div class="process-row"><span class="process-name">firefox</span><span class="process-cpu">1.9%</span></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- WeChat Window -->
+                <div class="window" id="wechat-window">
+                    <div class="window-header">
+                        <div class="window-title">
+                            <svg class="icon"><use href="#icon-chat"/></svg>
+                            <span>WeChat</span>
+                        </div>
+                        <div class="window-controls">
+                            <div class="window-btn minimize" data-action="minimize"></div>
+                            <div class="window-btn maximize" data-action="maximize"></div>
+                            <div class="window-btn close" data-action="close"></div>
+                        </div>
+                    </div>
+                    <div class="window-content">
+                        <div class="wechat-body">
+                            <div class="wechat-sidebar">
+                                <div class="wechat-avatar"><svg class="icon"><use href="#icon-user"/></svg></div>
+                                <div class="wechat-nav-item active"><svg class="icon"><use href="#icon-chat"/></svg></div>
+                                <div class="wechat-nav-item"><svg class="icon"><use href="#icon-users"/></svg></div>
+                                <div class="wechat-nav-item"><svg class="icon"><use href="#icon-star"/></svg></div>
+                                <div class="wechat-nav-item"><svg class="icon"><use href="#icon-settings"/></svg></div>
+                            </div>
+                            <div class="wechat-contacts">
+                                <div class="wechat-contact active">
+                                    <div class="wechat-contact-name">Alice</div>
+                                    <div class="wechat-contact-preview">check out this...</div>
+                                </div>
+                                <div class="wechat-contact">
+                                    <div class="wechat-contact-name">Bob</div>
+                                    <div class="wechat-contact-preview">sounds good</div>
+                                </div>
+                                <div class="wechat-contact">
+                                    <div class="wechat-contact-name">Linux Group</div>
+                                    <div class="wechat-contact-preview">new kernel...</div>
+                                </div>
+                                <div class="wechat-contact">
+                                    <div class="wechat-contact-name">Charlie</div>
+                                    <div class="wechat-contact-preview">ok thanks</div>
+                                </div>
+                            </div>
+                            <div class="wechat-chat">
+                                <div class="wechat-chat-header">Alice</div>
+                                <div class="wechat-messages" id="wechat-messages">
+                                    <div class="wechat-msg received">Hey! Have you tried N1OS yet?</div>
+                                    <div class="wechat-msg sent">Yes! Running it on my PinePhone now</div>
+                                    <div class="wechat-msg received">That's awesome! How's the performance?</div>
+                                    <div class="wechat-msg sent">Pretty smooth! Even running local AI</div>
+                                    <div class="wechat-msg received">No way! DeepSeek on a phone?</div>
+                                    <div class="wechat-msg sent">The 1.5B model runs great</div>
+                                </div>
+                                <div class="wechat-input-area">
+                                    <input type="text" id="wechat-input" placeholder="Type a message..." autocomplete="off">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Notes Window -->
+                <div class="window" id="notes-window">
+                    <div class="window-header">
+                        <div class="window-title">
+                            <svg class="icon"><use href="#icon-note"/></svg>
+                            <span>Notes</span>
+                        </div>
+                        <div class="window-controls">
+                            <div class="window-btn minimize" data-action="minimize"></div>
+                            <div class="window-btn maximize" data-action="maximize"></div>
+                            <div class="window-btn close" data-action="close"></div>
+                        </div>
+                    </div>
+                    <div class="window-content">
+                        <div class="notes-body">
+                            <div class="notes-toolbar">
+                                <button><svg class="icon"><use href="#icon-plus"/></svg></button>
+                                <button><svg class="icon"><use href="#icon-save"/></svg></button>
+                                <button><svg class="icon"><use href="#icon-search"/></svg></button>
+                            </div>
+                            <div class="notes-content">
+                                <textarea>N1OS Todo List
+==============
+
+[ ] Setup dev environment
+[x] Install DeepSeek model
+[x] Configure terminal
+[ ] Test camera app
+[ ] Check modem connectivity
+[ ] Optimize battery usage
+
+Ideas:
+- Custom theme system
+- Gesture navigation
+- Voice commands with local AI
+- Offline maps integration
+
+Notes:
+Running great so far. The Mali GPU handles
+the compositor well. Need to test more
+intensive workloads...</textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Settings Window -->
+                <div class="window" id="settings-window">
+                    <div class="window-header">
+                        <div class="window-title">
+                            <svg class="icon"><use href="#icon-settings"/></svg>
+                            <span>Settings</span>
+                        </div>
+                        <div class="window-controls">
+                            <div class="window-btn minimize" data-action="minimize"></div>
+                            <div class="window-btn maximize" data-action="maximize"></div>
+                            <div class="window-btn close" data-action="close"></div>
+                        </div>
+                    </div>
+                    <div class="window-content">
+                        <div class="settings-body">
+                            <div class="settings-sidebar">
+                                <div class="settings-nav-item active"><svg class="icon"><use href="#icon-wifi"/></svg></div>
+                                <div class="settings-nav-item"><svg class="icon"><use href="#icon-bluetooth"/></svg></div>
+                                <div class="settings-nav-item"><svg class="icon"><use href="#icon-battery"/></svg></div>
+                                <div class="settings-nav-item"><svg class="icon"><use href="#icon-sun"/></svg></div>
+                                <div class="settings-nav-item"><svg class="icon"><use href="#icon-volume"/></svg></div>
+                                <div class="settings-nav-item"><svg class="icon"><use href="#icon-user"/></svg></div>
+                                <div class="settings-nav-item"><svg class="icon"><use href="#icon-settings"/></svg></div>
+                            </div>
+                            <div class="settings-main">
+                                <h3><svg class="icon"><use href="#icon-wifi"/></svg> WiFi</h3>
+                                <div class="settings-group">
+                                    <h4>Connection</h4>
+                                    <div class="settings-row">
+                                        <label>WiFi enabled</label>
+                                        <div class="toggle-switch on" data-setting="wifi"></div>
+                                    </div>
+                                    <div class="settings-row">
+                                        <label>HomeNetwork_5G</label>
+                                        <span style="color: var(--accent-green); font-size: 10px;">Connected</span>
+                                    </div>
+                                </div>
+                                <div class="settings-group">
+                                    <h4>Available Networks</h4>
+                                    <div class="settings-row">
+                                        <label>CoffeeShop_Guest</label>
+                                        <span style="color: var(--text-secondary); font-size: 10px;">Secured</span>
+                                    </div>
+                                    <div class="settings-row">
+                                        <label>Neighbor_WiFi</label>
+                                        <span style="color: var(--text-secondary); font-size: 10px;">Secured</span>
+                                    </div>
+                                </div>
+                                <div class="settings-group">
+                                    <h4>Options</h4>
+                                    <div class="settings-row">
+                                        <label>Auto-connect</label>
+                                        <div class="toggle-switch on" data-setting="autoconnect"></div>
+                                    </div>
+                                    <div class="settings-row">
+                                        <label>Metered connection</label>
+                                        <div class="toggle-switch" data-setting="metered"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Browser Window -->
+                <div class="window" id="browser-window">
+                    <div class="window-header">
+                        <div class="window-title">
+                            <svg class="icon"><use href="#icon-globe"/></svg>
+                            <span>Browser</span>
+                        </div>
+                        <div class="window-controls">
+                            <div class="window-btn minimize" data-action="minimize"></div>
+                            <div class="window-btn maximize" data-action="maximize"></div>
+                            <div class="window-btn close" data-action="close"></div>
+                        </div>
+                    </div>
+                    <div class="window-content">
+                        <div class="browser-body">
+                            <div class="browser-toolbar">
+                                <button class="browser-nav-btn" id="browser-back"><svg class="icon icon-sm"><use href="#icon-arrow-left"/></svg></button>
+                                <button class="browser-nav-btn" id="browser-forward"><svg class="icon icon-sm"><use href="#icon-arrow-right"/></svg></button>
+                                <button class="browser-nav-btn" id="browser-refresh"><svg class="icon icon-sm"><use href="#icon-rotate"/></svg></button>
+                                <input type="text" class="browser-url" id="browser-url" value="https://n1os.local" readonly>
+                            </div>
+                            <div class="browser-content" id="browser-content">
+                                <div class="browser-page">
+                                    <h2>N1OS Home</h2>
+                                    <p>Welcome to N1OS Browser</p>
+                                    <div class="browser-links">
+                                        <a href="#" class="browser-link" data-url="https://github.com">GitHub</a>
+                                        <a href="#" class="browser-link" data-url="https://duckduckgo.com">DuckDuckGo</a>
+                                        <a href="#" class="browser-link" data-url="https://wikipedia.org">Wikipedia</a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Telegram Window -->
+                <div class="window" id="telegram-window">
+                    <div class="window-header">
+                        <div class="window-title">
+                            <svg class="icon"><use href="#icon-telegram"/></svg>
+                            <span>Telegram</span>
+                        </div>
+                        <div class="window-controls">
+                            <div class="window-btn minimize" data-action="minimize"></div>
+                            <div class="window-btn maximize" data-action="maximize"></div>
+                            <div class="window-btn close" data-action="close"></div>
+                        </div>
+                    </div>
+                    <div class="window-content">
+                        <div class="telegram-body">
+                            <div class="telegram-sidebar">
+                                <div class="telegram-chat active">
+                                    <div class="telegram-avatar">D</div>
+                                    <div class="telegram-chat-info">
+                                        <span class="name">Dev Team</span>
+                                        <span class="preview">Build complete!</span>
+                                    </div>
+                                </div>
+                                <div class="telegram-chat">
+                                    <div class="telegram-avatar">A</div>
+                                    <div class="telegram-chat-info">
+                                        <span class="name">Alice</span>
+                                        <span class="preview">See you later</span>
+                                    </div>
+                                </div>
+                                <div class="telegram-chat">
+                                    <div class="telegram-avatar">L</div>
+                                    <div class="telegram-chat-info">
+                                        <span class="name">Linux News</span>
+                                        <span class="preview">Kernel 6.7 released</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="telegram-main">
+                                <div class="telegram-messages" id="telegram-messages">
+                                    <div class="telegram-msg received">Build #247 passed all tests!</div>
+                                    <div class="telegram-msg sent">Great work everyone</div>
+                                    <div class="telegram-msg received">Deploying to staging now</div>
+                                </div>
+                                <div class="telegram-input-area">
+                                    <input type="text" id="telegram-input" placeholder="Message...">
+                                    <button id="telegram-send"><svg class="icon"><use href="#icon-send"/></svg></button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Music Window -->
+                <div class="window" id="music-window">
+                    <div class="window-header">
+                        <div class="window-title">
+                            <svg class="icon"><use href="#icon-music"/></svg>
+                            <span>Music</span>
+                        </div>
+                        <div class="window-controls">
+                            <div class="window-btn minimize" data-action="minimize"></div>
+                            <div class="window-btn maximize" data-action="maximize"></div>
+                            <div class="window-btn close" data-action="close"></div>
+                        </div>
+                    </div>
+                    <div class="window-content">
+                        <div class="music-body">
+                            <div class="music-art">
+                                <svg class="icon" style="width:64px;height:64px;color:var(--accent)"><use href="#icon-music"/></svg>
+                            </div>
+                            <div class="music-info">
+                                <div class="music-title">Lofi Beats</div>
+                                <div class="music-artist">Chill Vibes</div>
+                            </div>
+                            <div class="music-progress">
+                                <div class="music-progress-bar"><div class="music-progress-fill" id="music-progress"></div></div>
+                                <div class="music-time"><span id="music-current">1:24</span> / <span>3:45</span></div>
+                            </div>
+                            <div class="music-controls">
+                                <button class="music-btn" id="music-prev"><svg class="icon"><use href="#icon-arrow-left"/></svg></button>
+                                <button class="music-btn play-btn" id="music-play"><svg class="icon"><use href="#icon-play"/></svg></button>
+                                <button class="music-btn" id="music-next"><svg class="icon"><use href="#icon-arrow-right"/></svg></button>
+                            </div>
+                            <div class="music-playlist">
+                                <div class="music-track active">Lofi Beats - Chill Vibes</div>
+                                <div class="music-track">Ambient Dreams - SynthWave</div>
+                                <div class="music-track">Night Drive - RetroWave</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Camera Window -->
+                <div class="window" id="camera-window">
+                    <div class="window-header">
+                        <div class="window-title">
+                            <svg class="icon"><use href="#icon-image"/></svg>
+                            <span>Camera</span>
+                        </div>
+                        <div class="window-controls">
+                            <div class="window-btn minimize" data-action="minimize"></div>
+                            <div class="window-btn maximize" data-action="maximize"></div>
+                            <div class="window-btn close" data-action="close"></div>
+                        </div>
+                    </div>
+                    <div class="window-content">
+                        <div class="camera-body">
+                            <div class="camera-viewfinder" id="camera-viewfinder">
+                                <div class="camera-placeholder">
+                                    <svg class="icon" style="width:48px;height:48px;color:var(--text-secondary)"><use href="#icon-image"/></svg>
+                                    <span>Camera Preview</span>
+                                </div>
+                            </div>
+                            <div class="camera-controls">
+                                <button class="camera-btn" id="camera-gallery"><svg class="icon"><use href="#icon-image"/></svg></button>
+                                <button class="camera-btn shutter" id="camera-shutter"></button>
+                                <button class="camera-btn" id="camera-switch"><svg class="icon"><use href="#icon-rotate"/></svg></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Calculator Window -->
+                <div class="window" id="calculator-window">
+                    <div class="window-header">
+                        <div class="window-title">
+                            <svg class="icon"><use href="#icon-cpu"/></svg>
+                            <span>Calculator</span>
+                        </div>
+                        <div class="window-controls">
+                            <div class="window-btn minimize" data-action="minimize"></div>
+                            <div class="window-btn maximize" data-action="maximize"></div>
+                            <div class="window-btn close" data-action="close"></div>
+                        </div>
+                    </div>
+                    <div class="window-content">
+                        <div class="calc-body">
+                            <div class="calc-display" id="calc-display">0</div>
+                            <div class="calc-buttons">
+                                <button class="calc-btn func" data-action="clear">C</button>
+                                <button class="calc-btn func" data-action="negate">+/-</button>
+                                <button class="calc-btn func" data-action="percent">%</button>
+                                <button class="calc-btn op" data-action="divide">/</button>
+                                <button class="calc-btn" data-value="7">7</button>
+                                <button class="calc-btn" data-value="8">8</button>
+                                <button class="calc-btn" data-value="9">9</button>
+                                <button class="calc-btn op" data-action="multiply">x</button>
+                                <button class="calc-btn" data-value="4">4</button>
+                                <button class="calc-btn" data-value="5">5</button>
+                                <button class="calc-btn" data-value="6">6</button>
+                                <button class="calc-btn op" data-action="subtract">-</button>
+                                <button class="calc-btn" data-value="1">1</button>
+                                <button class="calc-btn" data-value="2">2</button>
+                                <button class="calc-btn" data-value="3">3</button>
+                                <button class="calc-btn op" data-action="add">+</button>
+                                <button class="calc-btn zero" data-value="0">0</button>
+                                <button class="calc-btn" data-action="decimal">.</button>
+                                <button class="calc-btn op equals" data-action="equals">=</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Screen Recorder Window -->
+                <div class="window" id="recorder-window">
+                    <div class="window-header">
+                        <div class="window-title">
+                            <svg class="icon"><use href="#icon-video"/></svg>
+                            <span>Screen Recorder</span>
+                        </div>
+                        <div class="window-controls">
+                            <div class="window-btn minimize" data-action="minimize"></div>
+                            <div class="window-btn maximize" data-action="maximize"></div>
+                            <div class="window-btn close" data-action="close"></div>
+                        </div>
+                    </div>
+                    <div class="window-content">
+                        <div class="recorder-body" id="recorder-body">
+                            <div class="recorder-status">
+                                <div class="rec-dot" id="rec-dot"></div>
+                                <span id="rec-status">Ready to record</span>
+                            </div>
+                            <div class="recorder-timer" id="rec-timer">00:00</div>
+                            <div class="recorder-controls">
+                                <button class="recorder-btn record-btn" id="record-btn" title="Start Recording">
+                                    <svg class="icon"><use href="#icon-record"/></svg>
+                                </button>
+                                <button class="recorder-btn stop-btn" id="stop-btn" title="Stop Recording">
+                                    <svg class="icon"><use href="#icon-stop"/></svg>
+                                </button>
+                                <button class="recorder-btn save-btn" id="save-btn" title="Save Recording">
+                                    <svg class="icon"><use href="#icon-download"/></svg>
+                                </button>
+                            </div>
+                            <div class="recorder-hint">Records the phone screen as WebM video</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- App Drawer -->
+            <div class="app-drawer" id="app-drawer">
+                <div class="app-drawer-header">
+                    <h3>All Apps</h3>
+                    <div class="app-drawer-close" id="app-drawer-close">
+                        <svg class="icon"><use href="#icon-arrow-left"/></svg>
+                    </div>
+                </div>
+                <div class="app-drawer-grid">
+                    <div class="app-drawer-item" data-window="files-window">
+                        <svg class="icon"><use href="#icon-folder"/></svg>
+                        <span>Files</span>
+                    </div>
+                    <div class="app-drawer-item" data-window="terminal-window">
+                        <svg class="icon"><use href="#icon-terminal"/></svg>
+                        <span>Terminal</span>
+                    </div>
+                    <div class="app-drawer-item" data-window="ai-window">
+                        <svg class="icon"><use href="#icon-ai"/></svg>
+                        <span>DeepSeek</span>
+                    </div>
+                    <div class="app-drawer-item" data-window="vscode-window">
+                        <svg class="icon"><use href="#icon-code"/></svg>
+                        <span>Code</span>
+                    </div>
+                    <div class="app-drawer-item" data-window="browser-window">
+                        <svg class="icon"><use href="#icon-globe"/></svg>
+                        <span>Browser</span>
+                    </div>
+                    <div class="app-drawer-item" data-window="wechat-window">
+                        <svg class="icon"><use href="#icon-chat"/></svg>
+                        <span>WeChat</span>
+                    </div>
+                    <div class="app-drawer-item" data-window="telegram-window">
+                        <svg class="icon"><use href="#icon-telegram"/></svg>
+                        <span>Telegram</span>
+                    </div>
+                    <div class="app-drawer-item" data-window="music-window">
+                        <svg class="icon"><use href="#icon-music"/></svg>
+                        <span>Music</span>
+                    </div>
+                    <div class="app-drawer-item" data-window="recorder-window">
+                        <svg class="icon"><use href="#icon-video"/></svg>
+                        <span>Recorder</span>
+                    </div>
+                    <div class="app-drawer-item" data-window="monitor-window">
+                        <svg class="icon"><use href="#icon-monitor"/></svg>
+                        <span>Monitor</span>
+                    </div>
+                    <div class="app-drawer-item" data-window="notes-window">
+                        <svg class="icon"><use href="#icon-note"/></svg>
+                        <span>Notes</span>
+                    </div>
+                    <div class="app-drawer-item" data-window="settings-window">
+                        <svg class="icon"><use href="#icon-settings"/></svg>
+                        <span>Settings</span>
+                    </div>
+                    <div class="app-drawer-item" data-window="camera-window">
+                        <svg class="icon"><use href="#icon-image"/></svg>
+                        <span>Camera</span>
+                    </div>
+                    <div class="app-drawer-item" data-window="calculator-window">
+                        <svg class="icon"><use href="#icon-cpu"/></svg>
+                        <span>Calculator</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dock -->
+            <div class="dock">
+                <div class="dock-item" data-window="terminal-window" title="Terminal"><svg class="icon"><use href="#icon-terminal"/></svg></div>
+                <div class="dock-item" data-window="ai-window" title="DeepSeek AI"><svg class="icon"><use href="#icon-ai"/></svg></div>
+                <div class="dock-item" data-window="browser-window" title="Browser"><svg class="icon"><use href="#icon-globe"/></svg></div>
+                <div class="dock-item" data-window="files-window" title="Files"><svg class="icon"><use href="#icon-folder"/></svg></div>
+                <div class="dock-item" data-window="settings-window" title="Settings"><svg class="icon"><use href="#icon-settings"/></svg></div>
+                <div class="app-drawer-btn" id="app-drawer-btn" title="All Apps">
+                    <svg class="icon"><use href="#icon-extension"/></svg>
+                </div>
+            </div>
+
+            <!-- Gesture Hints -->
+            <div class="gesture-hints" id="gesture-hints">
+                <div class="gesture-hint"><span class="gesture-arrow">^</span> Swipe up for apps</div>
+                <div class="gesture-hint"><span class="gesture-arrow">&lt;</span> Swipe left/right for workspaces</div>
+            </div>
+
+            <!-- Swipe Indicator -->
+            <div class="swipe-indicator"></div>
+
+            <!-- Keyboard Indicator -->
+            <div class="keyboard-indicator" id="keyboard-indicator">Keyboard active - UI minimized</div>
+        </div>
+    </div>
+
+    <script>
+        // Time update
+        function updateTime() {
+            const now = new Date();
+            const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            const day = days[now.getDay()];
+            const hours = now.getHours().toString().padStart(2, '0');
+            const mins = now.getMinutes().toString().padStart(2, '0');
+            document.getElementById('panel-time').textContent = `${day} ${hours}:${mins}`;
+        }
+        updateTime();
+        setInterval(updateTime, 1000);
+
+        // Quick Settings Toggle
+        const qsBtn = document.getElementById('qs-btn');
+        const quickSettings = document.getElementById('quick-settings');
+        const notifBtn = document.getElementById('notif-btn');
+        const notificationsPanel = document.getElementById('notifications-panel');
+
+        qsBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            quickSettings.classList.toggle('show');
+            notificationsPanel.classList.remove('show');
+        });
+
+        notifBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            notificationsPanel.classList.toggle('show');
+            quickSettings.classList.remove('show');
+        });
+
+        document.addEventListener('click', () => {
+            quickSettings.classList.remove('show');
+            notificationsPanel.classList.remove('show');
+        });
+
+        quickSettings.addEventListener('click', e => e.stopPropagation());
+        notificationsPanel.addEventListener('click', e => e.stopPropagation());
+
+        // QS Toggles
+        document.querySelectorAll('.qs-toggle').forEach(toggle => {
+            toggle.addEventListener('click', () => {
+                toggle.classList.toggle('active');
+            });
+        });
+
+        // Toggle switches
+        document.querySelectorAll('.toggle-switch').forEach(toggle => {
+            toggle.addEventListener('click', () => {
+                toggle.classList.toggle('on');
+            });
+        });
+
+        // Window Management
+        const windows = document.querySelectorAll('.window');
+        const dockItems = document.querySelectorAll('.dock-item[data-window]');
+        let zIndex = 100;
+
+        function openWindow(windowId) {
+            const win = document.getElementById(windowId);
+            if (!win) return;
+
+            win.classList.add('open');
+            win.classList.remove('minimized');
+            win.style.zIndex = ++zIndex;
+
+            const dockItem = document.querySelector(`.dock-item[data-window="${windowId}"]`);
+            if (dockItem) dockItem.classList.add('running', 'active');
+
+            updateDockState();
+        }
+
+        function closeWindow(win) {
+            win.classList.remove('open', 'maximized');
+            const dockItem = document.querySelector(`.dock-item[data-window="${win.id}"]`);
+            if (dockItem) dockItem.classList.remove('running', 'active');
+            updateDockState();
+        }
+
+        function minimizeWindow(win) {
+            win.classList.add('minimized');
+            const dockItem = document.querySelector(`.dock-item[data-window="${win.id}"]`);
+            if (dockItem) dockItem.classList.remove('active');
+            updateDockState();
+        }
+
+        function maximizeWindow(win) {
+            win.classList.toggle('maximized');
+        }
+
+        function updateDockState() {
+            dockItems.forEach(item => {
+                const win = document.getElementById(item.dataset.window);
+                if (win && win.classList.contains('open')) {
+                    item.classList.add('running');
+                    item.classList.toggle('active', !win.classList.contains('minimized') && win.style.zIndex == zIndex);
+                }
+            });
+        }
+
+        dockItems.forEach(item => {
+            item.addEventListener('click', () => {
+                const win = document.getElementById(item.dataset.window);
+                if (!win) return;
+
+                if (win.classList.contains('open') && !win.classList.contains('minimized')) {
+                    if (win.style.zIndex == zIndex) minimizeWindow(win);
+                    else { win.style.zIndex = ++zIndex; updateDockState(); }
+                } else {
+                    openWindow(item.dataset.window);
+                }
+            });
+        });
+
+        // Quick launch + widget clicks
+        document.querySelectorAll('.quick-launch-item[data-window], .widget[data-window]').forEach(item => {
+            item.addEventListener('click', () => {
+                openWindow(item.dataset.window);
+            });
+        });
+
+        windows.forEach(win => {
+            win.addEventListener('mousedown', () => {
+                win.style.zIndex = ++zIndex;
+                updateDockState();
+            });
+
+            win.querySelectorAll('.window-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (btn.dataset.action === 'close') closeWindow(win);
+                    else if (btn.dataset.action === 'minimize') minimizeWindow(win);
+                    else if (btn.dataset.action === 'maximize') maximizeWindow(win);
+                });
+            });
+
+            // Dragging
+            const header = win.querySelector('.window-header');
+            let isDragging = false, startX, startY, startLeft, startTop;
+
+            header.addEventListener('mousedown', (e) => {
+                if (e.target.classList.contains('window-btn') || win.classList.contains('maximized')) return;
+                isDragging = true;
+                startX = e.clientX; startY = e.clientY;
+                startLeft = win.offsetLeft; startTop = win.offsetTop;
+            });
+
+            document.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                win.style.left = startLeft + e.clientX - startX + 'px';
+                win.style.top = startTop + e.clientY - startY + 'px';
+            });
+
+            document.addEventListener('mouseup', () => isDragging = false);
+        });
+
+        // Terminal
+        const terminalInput = document.getElementById('terminal-input');
+        const terminalContent = document.getElementById('terminal-content');
+        let currentPath = '~', commandHistory = [], historyIndex = -1;
+
+        const commands = {
+            help: () => `Commands: help, ls, cd, pwd, clear, neofetch, htop, whoami, date, uname, ollama`,
+            ls: () => `Documents  Downloads  Pictures  Music  Videos  .config  Projects  AI-Models`,
+            pwd: () => `/home/n1${currentPath.replace('~', '')}`,
+            whoami: () => 'n1',
+            date: () => new Date().toString(),
+            clear: () => { terminalContent.innerHTML = ''; return null; },
+            uname: (a) => a.includes('-a') ? 'Linux n1phone 6.6.0-n1os #1 SMP aarch64 GNU/Linux' : 'Linux',
+            neofetch: () => `
+    _   _ __  ___  ___   n1@n1phone
+   | \\ | /_ |/ _ \\/ __|  OS: N1OS 1.0 aarch64
+   |  \\| || | | | \\__ \\  Kernel: 6.6.0-n1os
+   | |\\  || | |_| |__) | Uptime: 3h 42m
+   |_| \\_||_|\\___/____/  Shell: bash 5.2
+                         DE: Phosh
+   Memory: 1.7GB / 4GB
+   CPU: RK3399S (6) @ 1.8GHz`,
+            htop: () => `PID   CPU%  MEM%  COMMAND
+1247  12.4  8.2   ollama serve
+1892   4.2  5.1   code-oss
+ 892   2.8  3.9   phosh
+1456   1.9  4.2   firefox`,
+            ollama: (a) => {
+                if (a[0] === 'list') return `NAME              SIZE     MODIFIED\ndeepseek-r1:1.5b  1.1 GB   3 hours ago`;
+                if (a[0] === 'run') return 'Use the DeepSeek app for interactive chat';
+                return 'Usage: ollama [list|run|serve]';
+            }
+        };
+
+        function execCommand(cmd) {
+            const [command, ...args] = cmd.trim().split(/\s+/);
+            if (!command) return null;
+            if (commands[command]) return commands[command](args);
+            if (command === 'cd') { currentPath = args[0] || '~'; return ''; }
+            return `${command}: command not found`;
+        }
+
+        function addLine(content, type = '') {
+            if (content === null) return;
+            const line = document.createElement('div');
+            line.className = `terminal-line ${type}`;
+            line.innerHTML = content;
+            terminalContent.appendChild(line);
+            terminalContent.scrollTop = terminalContent.scrollHeight;
+        }
+
+        function addPrompt() {
+            addLine(`<span class="prompt">n1</span>:<span class="path">${currentPath}</span>$ _`);
+        }
+
+        terminalInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                const cmd = terminalInput.value;
+                terminalInput.value = '';
+                if (cmd.trim()) { commandHistory.push(cmd); historyIndex = commandHistory.length; }
+
+                const lastLine = terminalContent.lastElementChild;
+                if (lastLine) lastLine.innerHTML = lastLine.innerHTML.replace('$ _', `$ ${cmd}`);
+
+                const output = execCommand(cmd);
+                if (output) addLine(output, 'output');
+                addPrompt();
+            } else if (e.key === 'ArrowUp' && historyIndex > 0) {
+                e.preventDefault();
+                terminalInput.value = commandHistory[--historyIndex];
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                terminalInput.value = historyIndex < commandHistory.length - 1 ? commandHistory[++historyIndex] : (historyIndex = commandHistory.length, '');
+            }
+        });
+
+        // AI Chat
+        const chatInput = document.getElementById('chat-input');
+        const chatMessages = document.getElementById('chat-messages');
+        const sendBtn = document.getElementById('send-btn');
+
+        const aiResponses = [
+            "Interesting question! Based on local analysis, I'd recommend breaking this into smaller steps.",
+            "Let me help with that. All processing happens on-device for privacy.",
+            "I can assist with that. What specific aspect would you like to explore?",
+            "Good question. Here's what I think based on local inference...",
+        ];
+
+        function addMessage(content, type) {
+            const msg = document.createElement('div');
+            msg.className = `message ${type}`;
+            msg.innerHTML = content;
+            chatMessages.appendChild(msg);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function showTyping() {
+            const t = document.createElement('div');
+            t.className = 'typing-indicator';
+            t.id = 'typing';
+            t.innerHTML = '<span></span><span></span><span></span>';
+            chatMessages.appendChild(t);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function sendChat() {
+            const msg = chatInput.value.trim();
+            if (!msg) return;
+            chatInput.value = '';
+            addMessage(msg, 'user');
+            showTyping();
+
+            setTimeout(() => {
+                document.getElementById('typing')?.remove();
+                addMessage(aiResponses[Math.floor(Math.random() * aiResponses.length)], 'ai');
+            }, 800 + Math.random() * 800);
+        }
+
+        chatInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
+        sendBtn.addEventListener('click', sendChat);
+
+        // WeChat
+        const wechatInput = document.getElementById('wechat-input');
+        const wechatMessages = document.getElementById('wechat-messages');
+
+        wechatInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && wechatInput.value.trim()) {
+                const msg = document.createElement('div');
+                msg.className = 'wechat-msg sent';
+                msg.textContent = wechatInput.value;
+                wechatMessages.appendChild(msg);
+                wechatMessages.scrollTop = wechatMessages.scrollHeight;
+                wechatInput.value = '';
+
+                setTimeout(() => {
+                    const reply = document.createElement('div');
+                    reply.className = 'wechat-msg received';
+                    reply.textContent = ['Cool!', 'Nice!', 'Awesome!', 'Tell me more!'][Math.floor(Math.random() * 4)];
+                    wechatMessages.appendChild(reply);
+                    wechatMessages.scrollTop = wechatMessages.scrollHeight;
+                }, 1000);
+            }
+        });
+
+        // System Monitor
+        setInterval(() => {
+            const cpu = 15 + Math.random() * 25, ram = 38 + Math.random() * 10;
+            document.getElementById('cpu-bar').style.width = cpu + '%';
+            document.getElementById('cpu-val').textContent = Math.round(cpu) + '%';
+            document.getElementById('ram-bar').style.width = ram + '%';
+            document.getElementById('ram-val').textContent = Math.round(ram) + '%';
+        }, 2000);
+
+        // Activities
+        document.getElementById('activities-btn').addEventListener('click', () => {
+            windows.forEach(w => w.classList.remove('minimized'));
+        });
+
+        // Workspaces
+        document.querySelectorAll('.workspace-dot').forEach(dot => {
+            dot.addEventListener('click', () => {
+                document.querySelectorAll('.workspace-dot').forEach(d => d.classList.remove('active'));
+                dot.classList.add('active');
+            });
+        });
+
+        // Screen Recorder - Uses browser's Screen Capture API
+        const recorderBody = document.getElementById('recorder-body');
+        const recordBtn = document.getElementById('record-btn');
+        const stopBtn = document.getElementById('stop-btn');
+        const saveBtn = document.getElementById('save-btn');
+        const recDot = document.getElementById('rec-dot');
+        const recStatus = document.getElementById('rec-status');
+        const recTimer = document.getElementById('rec-timer');
+        const recordingIndicator = document.getElementById('recording-indicator');
+
+        let mediaRecorder = null;
+        let recordedChunks = [];
+        let recordingStartTime = null;
+        let timerInterval = null;
+        let screenStream = null;
+
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const secs = (seconds % 60).toString().padStart(2, '0');
+            return `${mins}:${secs}`;
+        }
+
+        function updateTimer() {
+            if (recordingStartTime) {
+                const elapsed = Math.floor((Date.now() - recordingStartTime) / 1000);
+                recTimer.textContent = formatTime(elapsed);
+            }
+        }
+
+        async function startRecording() {
+            try {
+                recStatus.textContent = 'Select this browser tab...';
+
+                // Request screen capture - user selects the browser tab
+                screenStream = await navigator.mediaDevices.getDisplayMedia({
+                    video: {
+                        mediaSource: 'browser',
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 },
+                        frameRate: { ideal: 30 }
+                    },
+                    audio: false,
+                    preferCurrentTab: true
+                });
+
+                // Check supported mime types
+                const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+                    ? 'video/webm;codecs=vp9'
+                    : 'video/webm';
+
+                mediaRecorder = new MediaRecorder(screenStream, {
+                    mimeType: mimeType,
+                    videoBitsPerSecond: 3000000
+                });
+
+                recordedChunks = [];
+
+                mediaRecorder.ondataavailable = (e) => {
+                    if (e.data.size > 0) {
+                        recordedChunks.push(e.data);
+                    }
+                };
+
+                mediaRecorder.onstop = () => {
+                    recorderBody.classList.remove('recording');
+                    recorderBody.classList.add('has-recording');
+                    recordingIndicator.classList.remove('show');
+                    recStatus.textContent = 'Click save to download';
+                    recDot.classList.remove('recording');
+                    clearInterval(timerInterval);
+
+                    // Stop all tracks
+                    if (screenStream) {
+                        screenStream.getTracks().forEach(track => track.stop());
+                    }
+                };
+
+                // Handle user stopping share via browser UI
+                screenStream.getVideoTracks()[0].onended = () => {
+                    if (mediaRecorder && mediaRecorder.state === 'recording') {
+                        stopRecording();
+                    }
+                };
+
+                // Start recording
+                mediaRecorder.start(100);
+                recordingStartTime = Date.now();
+                recorderBody.classList.add('recording');
+                recorderBody.classList.remove('has-recording');
+                recordingIndicator.classList.add('show');
+                recStatus.textContent = 'Recording...';
+                recDot.classList.add('recording');
+                recTimer.textContent = '00:00';
+                timerInterval = setInterval(updateTimer, 1000);
+
+            } catch (err) {
+                console.error('Recording error:', err);
+                if (err.name === 'NotAllowedError') {
+                    recStatus.textContent = 'Permission denied';
+                } else {
+                    recStatus.textContent = 'Error: ' + err.message;
+                }
+                setTimeout(() => {
+                    recStatus.textContent = 'Ready to record';
+                }, 3000);
+            }
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.stop();
+            }
+        }
+
+        function saveRecording() {
+            if (recordedChunks.length === 0) {
+                recStatus.textContent = 'No recording to save';
+                return;
+            }
+
+            const blob = new Blob(recordedChunks, { type: 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+            a.download = `n1os-recording-${timestamp}.webm`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            recStatus.textContent = 'Saved to Downloads!';
+            setTimeout(() => {
+                recStatus.textContent = 'Ready to record';
+                recTimer.textContent = '00:00';
+                recorderBody.classList.remove('has-recording');
+                recordedChunks = [];
+            }, 2000);
+        }
+
+        recordBtn.addEventListener('click', startRecording);
+        stopBtn.addEventListener('click', stopRecording);
+        saveBtn.addEventListener('click', saveRecording);
+
+        // App Drawer Toggle
+        const appDrawer = document.getElementById('app-drawer');
+        const appDrawerBtn = document.getElementById('app-drawer-btn');
+        const appDrawerClose = document.getElementById('app-drawer-close');
+        const appDrawerItems = document.querySelectorAll('.app-drawer-item[data-window]');
+
+        appDrawerBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            appDrawer.classList.toggle('show');
+        });
+
+        appDrawerClose.addEventListener('click', () => {
+            appDrawer.classList.remove('show');
+        });
+
+        appDrawerItems.forEach(item => {
+            item.addEventListener('click', () => {
+                openWindow(item.dataset.window);
+                appDrawer.classList.remove('show');
+            });
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!appDrawer.contains(e.target) && !appDrawerBtn.contains(e.target)) {
+                appDrawer.classList.remove('show');
+            }
+        });
+
+        appDrawer.addEventListener('click', e => e.stopPropagation());
+
+        // Telegram
+        const telegramInput = document.getElementById('telegram-input');
+        const telegramMessages = document.getElementById('telegram-messages');
+        const telegramSend = document.getElementById('telegram-send');
+
+        function sendTelegram() {
+            const msg = telegramInput.value.trim();
+            if (!msg) return;
+            telegramInput.value = '';
+
+            const sent = document.createElement('div');
+            sent.className = 'telegram-msg sent';
+            sent.textContent = msg;
+            telegramMessages.appendChild(sent);
+            telegramMessages.scrollTop = telegramMessages.scrollHeight;
+
+            setTimeout(() => {
+                const replies = ['Got it!', 'Thanks!', 'Sounds good', 'Will do!', 'Nice!'];
+                const reply = document.createElement('div');
+                reply.className = 'telegram-msg received';
+                reply.textContent = replies[Math.floor(Math.random() * replies.length)];
+                telegramMessages.appendChild(reply);
+                telegramMessages.scrollTop = telegramMessages.scrollHeight;
+            }, 800 + Math.random() * 600);
+        }
+
+        telegramInput?.addEventListener('keydown', e => { if (e.key === 'Enter') sendTelegram(); });
+        telegramSend?.addEventListener('click', sendTelegram);
+
+        // Browser
+        const browserLinks = document.querySelectorAll('.browser-link');
+        const browserUrl = document.getElementById('browser-url');
+        const browserContent = document.getElementById('browser-content');
+
+        browserLinks.forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                const url = link.dataset.url;
+                browserUrl.value = url;
+                browserContent.innerHTML = `<div class="browser-page"><h2>${url.replace('https://', '')}</h2><p>Loading ${url}...</p></div>`;
+            });
+        });
+
+        document.getElementById('browser-back')?.addEventListener('click', () => {
+            browserUrl.value = 'https://n1os.local';
+            browserContent.innerHTML = `<div class="browser-page"><h2>N1OS Home</h2><p>Welcome to N1OS Browser</p><div class="browser-links"><a href="#" class="browser-link" data-url="https://github.com">GitHub</a><a href="#" class="browser-link" data-url="https://duckduckgo.com">DuckDuckGo</a><a href="#" class="browser-link" data-url="https://wikipedia.org">Wikipedia</a></div></div>`;
+        });
+
+        // Music player
+        let musicPlaying = false;
+        const musicPlay = document.getElementById('music-play');
+        const musicProgress = document.getElementById('music-progress');
+
+        musicPlay?.addEventListener('click', () => {
+            musicPlaying = !musicPlaying;
+            musicPlay.style.background = musicPlaying ? 'var(--accent-green)' : 'var(--accent)';
+        });
+
+        document.querySelectorAll('.music-track').forEach(track => {
+            track.addEventListener('click', () => {
+                document.querySelectorAll('.music-track').forEach(t => t.classList.remove('active'));
+                track.classList.add('active');
+            });
+        });
+
+        // Camera shutter
+        const cameraShutter = document.getElementById('camera-shutter');
+        const cameraViewfinder = document.getElementById('camera-viewfinder');
+
+        cameraShutter?.addEventListener('click', () => {
+            cameraViewfinder.style.background = '#fff';
+            setTimeout(() => {
+                cameraViewfinder.style.background = 'linear-gradient(135deg, #1a1a2e 0%, #16213e 100%)';
+            }, 100);
+        });
+
+        // Calculator
+        const calcDisplay = document.getElementById('calc-display');
+        const calcButtons = document.querySelectorAll('.calc-btn');
+        let calcValue = '0';
+        let calcPrevValue = null;
+        let calcOperator = null;
+        let calcNewInput = true;
+
+        function updateCalcDisplay() {
+            calcDisplay.textContent = calcValue;
+        }
+
+        function calcOperate(a, op, b) {
+            a = parseFloat(a);
+            b = parseFloat(b);
+            switch(op) {
+                case 'add': return a + b;
+                case 'subtract': return a - b;
+                case 'multiply': return a * b;
+                case 'divide': return b !== 0 ? a / b : 'Error';
+            }
+            return b;
+        }
+
+        calcButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const value = btn.dataset.value;
+                const action = btn.dataset.action;
+
+                if (value !== undefined) {
+                    if (calcNewInput) {
+                        calcValue = value;
+                        calcNewInput = false;
+                    } else {
+                        calcValue = calcValue === '0' ? value : calcValue + value;
+                    }
+                    updateCalcDisplay();
+                } else if (action === 'clear') {
+                    calcValue = '0';
+                    calcPrevValue = null;
+                    calcOperator = null;
+                    calcNewInput = true;
+                    updateCalcDisplay();
+                } else if (action === 'decimal') {
+                    if (!calcValue.includes('.')) {
+                        calcValue += '.';
+                        calcNewInput = false;
+                    }
+                    updateCalcDisplay();
+                } else if (action === 'negate') {
+                    calcValue = (parseFloat(calcValue) * -1).toString();
+                    updateCalcDisplay();
+                } else if (action === 'percent') {
+                    calcValue = (parseFloat(calcValue) / 100).toString();
+                    updateCalcDisplay();
+                } else if (action === 'equals') {
+                    if (calcPrevValue !== null && calcOperator) {
+                        calcValue = calcOperate(calcPrevValue, calcOperator, calcValue).toString();
+                        calcPrevValue = null;
+                        calcOperator = null;
+                        calcNewInput = true;
+                        updateCalcDisplay();
+                    }
+                } else if (['add', 'subtract', 'multiply', 'divide'].includes(action)) {
+                    if (calcPrevValue !== null && calcOperator && !calcNewInput) {
+                        calcValue = calcOperate(calcPrevValue, calcOperator, calcValue).toString();
+                        updateCalcDisplay();
+                    }
+                    calcPrevValue = calcValue;
+                    calcOperator = action;
+                    calcNewInput = true;
+                }
+            });
+        });
+
+        // Files sidebar
+        document.querySelectorAll('.files-sidebar-item').forEach(item => {
+            item.addEventListener('click', () => {
+                document.querySelectorAll('.files-sidebar-item').forEach(i => i.classList.remove('active'));
+                item.classList.add('active');
+            });
+        });
+
+        // File items
+        document.querySelectorAll('.file-item').forEach(item => {
+            item.addEventListener('dblclick', () => {
+                item.classList.toggle('selected');
+            });
+        });
+
+        // VS Code tree items
+        document.querySelectorAll('.vscode-tree-item').forEach(item => {
+            item.addEventListener('click', () => {
+                document.querySelectorAll('.vscode-tree-item').forEach(i => i.classList.remove('active'));
+                item.classList.add('active');
+            });
+        });
+
+        // VS Code tabs
+        document.querySelectorAll('.vscode-tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.vscode-tab').forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+            });
+        });
+
+        // Phone/Desktop Mode Toggle
+        const modeToggle = document.getElementById('mode-toggle');
+        const phoneScreen = document.querySelector('.phone-screen');
+        const gestureHints = document.getElementById('gesture-hints');
+        const modeDesktopIcon = modeToggle.querySelector('.mode-desktop');
+        const modePhoneIcon = modeToggle.querySelector('.mode-phone');
+        let isPhoneMode = false;
+
+        modeToggle.addEventListener('click', () => {
+            isPhoneMode = !isPhoneMode;
+            phoneScreen.classList.toggle('phone-mode', isPhoneMode);
+
+            // Switch icons
+            modeDesktopIcon.style.display = isPhoneMode ? 'none' : 'block';
+            modePhoneIcon.style.display = isPhoneMode ? 'block' : 'none';
+
+            // Show gesture hints briefly when entering phone mode
+            if (isPhoneMode) {
+                gestureHints.classList.add('show');
+                setTimeout(() => gestureHints.classList.remove('show'), 3000);
+            }
+
+            // Close all windows when switching to phone mode
+            if (isPhoneMode) {
+                windows.forEach(w => w.classList.remove('open'));
+                dockItems.forEach(d => d.classList.remove('running', 'active'));
+            }
+        });
+
+        // Show gesture hints on touch
+        let touchStartY = 0;
+        phoneScreen.addEventListener('touchstart', (e) => {
+            touchStartY = e.touches[0].clientY;
+        });
+
+        phoneScreen.addEventListener('touchend', (e) => {
+            const touchEndY = e.changedTouches[0].clientY;
+            const deltaY = touchStartY - touchEndY;
+
+            // Swipe up from bottom
+            if (deltaY > 50 && touchStartY > phoneScreen.offsetHeight - 100) {
+                appDrawer.classList.add('show');
+            }
+            // Swipe down from top
+            else if (deltaY < -50 && touchStartY < 50) {
+                quickSettings.classList.add('show');
+            }
+        });
+
+        // Double-tap to show gesture hints
+        let lastTap = 0;
+        phoneScreen.addEventListener('click', (e) => {
+            const currentTime = new Date().getTime();
+            const tapLength = currentTime - lastTap;
+            if (tapLength < 300 && tapLength > 0 && isPhoneMode) {
+                gestureHints.classList.add('show');
+                setTimeout(() => gestureHints.classList.remove('show'), 2000);
+            }
+            lastTap = currentTime;
+        });
+
+        // Keyboard Detection using visualViewport API
+        const keyboardIndicator = document.getElementById('keyboard-indicator');
+        let keyboardVisible = false;
+        let initialViewportHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+
+        function handleKeyboard() {
+            if (!window.visualViewport) return;
+
+            const currentHeight = window.visualViewport.height;
+            const heightDiff = initialViewportHeight - currentHeight;
+
+            // Keyboard is likely visible if viewport shrunk by more than 150px
+            const isKeyboardNowVisible = heightDiff > 150;
+
+            if (isKeyboardNowVisible !== keyboardVisible) {
+                keyboardVisible = isKeyboardNowVisible;
+                phoneScreen.classList.toggle('keyboard-active', keyboardVisible);
+
+                if (keyboardVisible) {
+                    // Show indicator briefly
+                    keyboardIndicator.classList.add('show');
+                    setTimeout(() => keyboardIndicator.classList.remove('show'), 1500);
+
+                    // Scroll focused element into view
+                    const focused = document.activeElement;
+                    if (focused && focused.tagName === 'INPUT' || focused.tagName === 'TEXTAREA') {
+                        setTimeout(() => {
+                            focused.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }, 100);
+                    }
+                }
+            }
+        }
+
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', handleKeyboard);
+            window.visualViewport.addEventListener('scroll', handleKeyboard);
+        }
+
+        // Fallback: detect focus on inputs
+        const allInputs = document.querySelectorAll('input, textarea');
+        allInputs.forEach(input => {
+            input.addEventListener('focus', () => {
+                // On mobile, input focus usually means keyboard will appear
+                if (window.innerWidth <= 500 || isPhoneMode) {
+                    setTimeout(() => {
+                        phoneScreen.classList.add('keyboard-active');
+                        keyboardIndicator.classList.add('show');
+                        setTimeout(() => keyboardIndicator.classList.remove('show'), 1500);
+                        input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }, 300);
+                }
+            });
+
+            input.addEventListener('blur', () => {
+                // Small delay to check if another input was focused
+                setTimeout(() => {
+                    const focused = document.activeElement;
+                    if (focused.tagName !== 'INPUT' && focused.tagName !== 'TEXTAREA') {
+                        phoneScreen.classList.remove('keyboard-active');
+                    }
+                }, 100);
+            });
+        });
+
+        // Escape key to dismiss keyboard mode (for testing on desktop)
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                phoneScreen.classList.remove('keyboard-active');
+                document.activeElement.blur();
+            }
+        });
+
+        // Home Screen Clock
+        const homeClock = document.getElementById('home-clock');
+        const homeDate = document.getElementById('home-date');
+        const homeGreeting = document.getElementById('home-greeting');
+
+        function updateHomeClock() {
+            const now = new Date();
+            const h = now.getHours();
+            const m = now.getMinutes().toString().padStart(2, '0');
+            homeClock.textContent = `${h.toString().padStart(2, '0')}:${m}`;
+
+            const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+            const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+            homeDate.textContent = `${days[now.getDay()]}, ${months[now.getMonth()]} ${now.getDate()}`;
+
+            let greeting = 'Good evening';
+            if (h < 12) greeting = 'Good morning';
+            else if (h < 17) greeting = 'Good afternoon';
+            homeGreeting.textContent = `${greeting}, n1`;
+        }
+        updateHomeClock();
+        setInterval(updateHomeClock, 10000);
+
+        // Home Screen Stats
+        const homeCpuRing = document.getElementById('home-cpu-ring');
+        const homeCpuVal = document.getElementById('home-cpu-val');
+        const homeRamRing = document.getElementById('home-ram-ring');
+        const homeRamVal = document.getElementById('home-ram-val');
+        const circumference = 2 * Math.PI * 16; // r=16
+
+        function updateHomeStats() {
+            const cpu = 15 + Math.random() * 25;
+            const ram = 38 + Math.random() * 10;
+
+            const cpuOffset = circumference - (circumference * cpu / 100);
+            const ramOffset = circumference - (circumference * ram / 100);
+
+            homeCpuRing.style.strokeDashoffset = cpuOffset;
+            homeCpuVal.textContent = Math.round(cpu) + '%';
+            homeRamRing.style.strokeDashoffset = ramOffset;
+            homeRamVal.textContent = Math.round(ram) + '%';
+        }
+        updateHomeStats();
+        setInterval(updateHomeStats, 3000);
+    </script>
+</body>
+</html>
